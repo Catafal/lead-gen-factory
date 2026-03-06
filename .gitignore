@@ -1,0 +1,89 @@
+# ===========================
+# Lead Gen Factory — .gitignore
+# ===========================
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+*.whl
+pip-wheel-metadata/
+
+# ---------- Virtual Environment ----------
+.venv/
+venv/
+ENV/
+env/
+
+# ---------- Environment / Secrets — SECURITY CRITICAL ----------
+.env
+.env.local
+.env.*.local
+.env.development
+.env.production
+.env.test
+
+# ---------- API Tokens and Secrets — SECURITY CRITICAL ----------
+*.key
+*.pem
+secrets/
+.secrets
+
+# ---------- Testing ----------
+.pytest_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+
+# ---------- Mypy / Typing ----------
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# ---------- Playwright / crawl4ai ----------
+playwright-browsers/
+
+# ---------- Output ----------
+# Generated lead CSV files (user-specific data, not committed)
+leads_*.csv
+output/
+*.csv
+
+# ---------- Logs ----------
+*.log
+logs/
+
+# ---------- IDE / Editor ----------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---------- AI Assistants ----------
+.claude/
+.gemini/
+
+# ---------- macOS ----------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+
+# ---------- Windows ----------
+Thumbs.db
+ehthumbs.db
+
+# ---------- Misc ----------
+*.bak
+*.tmp
+*.temp

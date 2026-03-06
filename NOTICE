@@ -1,0 +1,46 @@
+Lead Gen Factory
+Copyright 2026 Jordi Catafal
+
+THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
+
+This project incorporates components from the projects listed below. The original
+copyright notices and licenses are set forth below.
+
+1. tavily-python (MIT License)
+   Copyright (c) Tavily AI
+   https://github.com/tavily-ai/tavily-python
+
+2. crawl4ai (Apache-2.0 License)
+   Copyright (c) unclecode
+   https://github.com/unclecode/crawl4ai
+
+3. openai (Apache-2.0 License)
+   Copyright (c) OpenAI
+   https://github.com/openai/openai-python
+
+4. pydantic (MIT License)
+   Copyright (c) Samuel Colvin
+   https://github.com/pydantic/pydantic
+
+5. typer (MIT License)
+   Copyright (c) Sebastián Ramírez
+   https://github.com/tiangolo/typer
+
+6. pandas (BSD 3-Clause License)
+   Copyright (c) pandas development team
+   https://github.com/pandas-dev/pandas
+
+7. thefuzz (MIT License)
+   Copyright (c) SeatGeek
+   https://github.com/seatgeek/thefuzz
+
+8. rich (MIT License)
+   Copyright (c) Will McGugan
+   https://github.com/Textualize/rich
+
+9. python-dotenv (BSD 3-Clause License)
+   Copyright (c) Saurabh Kumar
+   https://github.com/theskumar/python-dotenv
+
+For complete license texts, see the LICENSE files in the respective package
+distributions or their GitHub repositories linked above.

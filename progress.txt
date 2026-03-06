@@ -1,0 +1,28 @@
+# Lead Gen Factory — Progress Tracker
+# Format: [STATUS] Step — Notes
+# STATUS: TODO | IN_PROGRESS | DONE | BLOCKED
+
+=== Phase 1: Foundation ===
+[TODO] 1.1 — Repo & Environment Setup
+[TODO] 1.2 — Core Config & Schemas
+
+=== Phase 2: Pipeline Agents ===
+[TODO] 2.1 — Query Generator Agent
+[TODO] 2.2 — Snippet Pre-filter Agent
+[TODO] 2.3 — Lead Extractor Agent
+[TODO] 2.4 — ICP Scorer Agent
+
+=== Phase 3: Pipeline Execution ===
+[TODO] 3.1 — Tavily Searcher
+[TODO] 3.2 — crawl4ai Crawler
+[TODO] 3.3 — Deduplicator
+[TODO] 3.4 — Pipeline Runner (orchestrator)
+
+=== Phase 4: CLI & Output ===
+[TODO] 4.1 — CSV Output + Rich Display
+[TODO] 4.2 — CLI Entry Point
+
+=== Phase 5: Polish ===
+[TODO] 5.1 — Skillia Spain ICP example
+[TODO] 5.2 — README
+[TODO] 5.3 — Final Verification
