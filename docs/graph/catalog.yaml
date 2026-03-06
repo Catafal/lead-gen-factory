@@ -1,0 +1,194 @@
+# Catalog — every document in docs/ as a navigable node.
+# Add an entry here whenever you create a new doc.
+# status: planned | stub | draft | complete
+
+nodes:
+
+  # --- Navigation / Index ---
+  - id: docs-readme
+    path: docs/README.md
+    type: index
+    phase: shared
+    status: complete
+    tags: [navigation, diataxis, memory]
+
+  - id: docs-index
+    path: docs/index.md
+    type: index
+    phase: shared
+    status: complete
+    tags: [navigation, portal, status]
+
+  - id: pipeline-index
+    path: docs/pipeline/index.md
+    type: index
+    phase: pipeline
+    status: stub
+    tags: [navigation, pipeline]
+
+  - id: pipeline-navigation-map
+    path: docs/pipeline/NAVIGATION_MAP.md
+    type: index
+    phase: pipeline
+    status: stub
+    tags: [navigation, goal-routes]
+
+  # --- Book ---
+  - id: book-lead-gen-factory
+    path: docs/books/lead-gen-factory.md
+    type: book
+    phase: shared
+    status: stub
+    tags: [onboarding, linear-reading]
+
+  # --- ADRs ---
+  - id: adr-index
+    path: docs/pipeline/adr/index.md
+    type: index
+    phase: pipeline
+    status: stub
+    tags: [adr, decisions]
+
+  - id: adr-000-template
+    path: docs/pipeline/adr/ADR-000-template.md
+    type: adr
+    phase: pipeline
+    status: complete
+    tags: [adr, template]
+
+  - id: adr-001-openrouter
+    path: docs/pipeline/adr/ADR-001-openrouter.md
+    type: adr
+    phase: pipeline
+    status: planned
+    tags: [adr, llm, openrouter]
+
+  - id: adr-002-markdown-icp
+    path: docs/pipeline/adr/ADR-002-markdown-icp.md
+    type: adr
+    phase: pipeline
+    status: planned
+    tags: [adr, icp, input-format]
+
+  - id: adr-003-csv-output
+    path: docs/pipeline/adr/ADR-003-csv-output.md
+    type: adr
+    phase: pipeline
+    status: planned
+    tags: [adr, output, csv]
+
+  - id: adr-004-fuzzy-dedup
+    path: docs/pipeline/adr/ADR-004-fuzzy-dedup.md
+    type: adr
+    phase: pipeline
+    status: planned
+    tags: [adr, deduplication, fuzzy-match]
+
+  # --- Explanations ---
+  - id: explanation-pipeline-overview
+    path: docs/pipeline/explanation/pipeline-overview.md
+    type: explanation
+    phase: pipeline
+    status: planned
+    tags: [pipeline, architecture, overview]
+
+  - id: explanation-icp-parsing
+    path: docs/pipeline/explanation/icp-parsing.md
+    type: explanation
+    phase: pipeline
+    status: planned
+    tags: [icp, parsing, input]
+
+  - id: explanation-search-strategy
+    path: docs/pipeline/explanation/search-strategy.md
+    type: explanation
+    phase: pipeline
+    status: planned
+    tags: [search, tavily, query-generation]
+
+  - id: explanation-llm-extraction
+    path: docs/pipeline/explanation/llm-extraction.md
+    type: explanation
+    phase: pipeline
+    status: planned
+    tags: [llm, extraction, openrouter, gemini]
+
+  - id: explanation-icp-scoring
+    path: docs/pipeline/explanation/icp-scoring.md
+    type: explanation
+    phase: pipeline
+    status: planned
+    tags: [scoring, icp, llm]
+
+  - id: explanation-deduplication
+    path: docs/pipeline/explanation/deduplication.md
+    type: explanation
+    phase: pipeline
+    status: planned
+    tags: [deduplication, fuzzy-match]
+
+  # --- Reference ---
+  - id: reference-lead-schema
+    path: docs/pipeline/reference/lead-schema.md
+    type: reference
+    phase: pipeline
+    status: planned
+    tags: [schema, lead, output, csv]
+
+  - id: reference-env-vars
+    path: docs/pipeline/reference/env-vars.md
+    type: reference
+    phase: pipeline
+    status: planned
+    tags: [config, environment, env-vars]
+
+  - id: reference-cli-commands
+    path: docs/pipeline/reference/cli-commands.md
+    type: reference
+    phase: pipeline
+    status: planned
+    tags: [cli, typer, commands, flags]
+
+  - id: reference-icp-format
+    path: docs/pipeline/reference/icp-format.md
+    type: reference
+    phase: pipeline
+    status: planned
+    tags: [icp, input-format, markdown]
+
+  # --- How-To ---
+  - id: howto-run-pipeline
+    path: docs/pipeline/how-to/run-pipeline.md
+    type: how-to
+    phase: pipeline
+    status: planned
+    tags: [cli, run, pipeline]
+
+  - id: howto-write-icp
+    path: docs/pipeline/how-to/write-icp.md
+    type: how-to
+    phase: pipeline
+    status: planned
+    tags: [icp, input]
+
+  - id: howto-add-search-source
+    path: docs/pipeline/how-to/add-search-source.md
+    type: how-to
+    phase: pipeline
+    status: planned
+    tags: [search, extensibility]
+
+  - id: howto-change-llm-model
+    path: docs/pipeline/how-to/change-llm-model.md
+    type: how-to
+    phase: pipeline
+    status: planned
+    tags: [llm, openrouter, config]
+
+  # --- Tutorials ---
+  - id: tutorial-first-run
+    path: docs/pipeline/tutorials/first-run.md
+    type: tutorial
+    phase: pipeline
+    status: planned
+    tags: [onboarding, getting-started, cli]

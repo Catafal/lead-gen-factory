@@ -1,0 +1,19 @@
+# Aliases — short names mapped to canonical node IDs.
+# Use these when you know roughly what you need but not the exact node ID.
+
+aliases:
+  pipeline:       explanation-pipeline-overview
+  icp-scoring:    explanation-icp-scoring
+  icp-parsing:    explanation-icp-parsing
+  icp-format:     reference-icp-format
+  lead-schema:    reference-lead-schema
+  env-vars:       reference-env-vars
+  cli:            reference-cli-commands
+  search:         explanation-search-strategy
+  llm:            explanation-llm-extraction
+  dedup:          explanation-deduplication
+  first-run:      tutorial-first-run
+  run:            howto-run-pipeline
+  write-icp:      howto-write-icp
+  adrs:           adr-index
+  book:           book-lead-gen-factory

@@ -1,0 +1,79 @@
+# Edges — typed relationships between nodes.
+# Add an edge whenever you create a meaningful link between two docs.
+#
+# Relation types:
+#   depends-on   → reader should read target first
+#   elaborates   → target goes deeper on the same topic
+#   adr-for      → target is the decision record for this doc
+#   how-to-for   → target is a how-to for the task described here
+#   implements   → target is the code implementing this doc
+
+edges:
+
+  # Tutorial depends on reference docs
+  - from: tutorial-first-run
+    to: reference-cli-commands
+    relation: depends-on
+
+  - from: tutorial-first-run
+    to: reference-env-vars
+    relation: depends-on
+
+  # How-tos depend on explanation for context
+  - from: howto-run-pipeline
+    to: explanation-pipeline-overview
+    relation: depends-on
+
+  - from: howto-write-icp
+    to: explanation-icp-parsing
+    relation: depends-on
+
+  - from: howto-write-icp
+    to: reference-icp-format
+    relation: depends-on
+
+  - from: howto-add-search-source
+    to: explanation-search-strategy
+    relation: depends-on
+
+  - from: howto-change-llm-model
+    to: explanation-llm-extraction
+    relation: depends-on
+
+  # ADRs relate to explanation docs
+  - from: adr-001-openrouter
+    to: explanation-llm-extraction
+    relation: adr-for
+
+  - from: adr-002-markdown-icp
+    to: explanation-icp-parsing
+    relation: adr-for
+
+  - from: adr-003-csv-output
+    to: reference-lead-schema
+    relation: adr-for
+
+  - from: adr-004-fuzzy-dedup
+    to: explanation-deduplication
+    relation: adr-for
+
+  # Explanation chain — pipeline overview elaborates into sub-topics
+  - from: explanation-pipeline-overview
+    to: explanation-icp-parsing
+    relation: elaborates
+
+  - from: explanation-pipeline-overview
+    to: explanation-search-strategy
+    relation: elaborates
+
+  - from: explanation-pipeline-overview
+    to: explanation-llm-extraction
+    relation: elaborates
+
+  - from: explanation-pipeline-overview
+    to: explanation-icp-scoring
+    relation: elaborates
+
+  - from: explanation-pipeline-overview
+    to: explanation-deduplication
+    relation: elaborates

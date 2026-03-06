@@ -1,0 +1,23 @@
+# How-To Guides — Pipeline
+
+Task-oriented docs. Answers "how do I do X?" — assumes you know what you want.
+
+## Planned Guides
+
+| Guide | Task | Status |
+|---|---|---|
+| `run-pipeline.md` | Run the full pipeline with an ICP file | planned |
+| `write-icp.md` | Write a good ICP file for a new target segment | planned |
+| `add-search-source.md` | Add a new search provider alongside Tavily | planned |
+| `change-llm-model.md` | Switch to a different LLM model via OpenRouter | planned |
+
+## Writing Guide
+
+How-to docs should:
+- State the goal clearly in the title: "How To: [Specific Task]"
+- Assume competence — no background explanation
+- Use numbered steps, direct and terse
+- Include a "Common Mistakes" section with failure modes and fixes
+- Link to reference/explanation for deeper context (don't inline it)
+
+See `docs/README.md` for the Diataxis how-to template.

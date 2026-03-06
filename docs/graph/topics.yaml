@@ -1,0 +1,61 @@
+# Topics — groups of nodes by domain.
+# Use this when you know the topic but not the specific document.
+
+topics:
+
+  pipeline-architecture:
+    description: How the full pipeline is structured and flows end-to-end
+    nodes:
+      - explanation-pipeline-overview
+      - pipeline-index
+      - pipeline-navigation-map
+      - book-lead-gen-factory
+
+  icp:
+    description: Ideal Customer Profile — input format, parsing, and scoring
+    nodes:
+      - explanation-icp-parsing
+      - explanation-icp-scoring
+      - reference-icp-format
+      - howto-write-icp
+      - adr-002-markdown-icp
+
+  search:
+    description: Query generation and Tavily search
+    nodes:
+      - explanation-search-strategy
+      - howto-add-search-source
+
+  llm:
+    description: LLM calls via OpenRouter — extraction and scoring
+    nodes:
+      - explanation-llm-extraction
+      - explanation-icp-scoring
+      - howto-change-llm-model
+      - adr-001-openrouter
+
+  output:
+    description: Lead schema, deduplication, and CSV output
+    nodes:
+      - reference-lead-schema
+      - explanation-deduplication
+      - adr-003-csv-output
+      - adr-004-fuzzy-dedup
+
+  getting-started:
+    description: Onboarding — how to set up and run the pipeline
+    nodes:
+      - tutorial-first-run
+      - howto-run-pipeline
+      - reference-cli-commands
+      - reference-env-vars
+      - book-lead-gen-factory
+
+  decisions:
+    description: All architectural and design decisions
+    nodes:
+      - adr-index
+      - adr-001-openrouter
+      - adr-002-markdown-icp
+      - adr-003-csv-output
+      - adr-004-fuzzy-dedup
