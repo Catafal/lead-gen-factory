@@ -1,6 +1,6 @@
 # Catalog — every document in docs/ as a navigable node.
 # Add an entry here whenever you create a new doc.
-# status: planned | stub | draft | complete
+# status: complete | stub | draft | complete
 
 nodes:
 
@@ -23,14 +23,14 @@ nodes:
     path: docs/pipeline/index.md
     type: index
     phase: pipeline
-    status: stub
+    status: complete
     tags: [navigation, pipeline]
 
   - id: pipeline-navigation-map
     path: docs/pipeline/NAVIGATION_MAP.md
     type: index
     phase: pipeline
-    status: stub
+    status: complete
     tags: [navigation, goal-routes]
 
   # --- Book ---
@@ -38,7 +38,7 @@ nodes:
     path: docs/books/lead-gen-factory.md
     type: book
     phase: shared
-    status: stub
+    status: complete
     tags: [onboarding, linear-reading]
 
   # --- ADRs ---
@@ -46,7 +46,7 @@ nodes:
     path: docs/pipeline/adr/index.md
     type: index
     phase: pipeline
-    status: stub
+    status: complete
     tags: [adr, decisions]
 
   - id: adr-000-template
@@ -60,28 +60,28 @@ nodes:
     path: docs/pipeline/adr/ADR-001-openrouter.md
     type: adr
     phase: pipeline
-    status: planned
+    status: complete
     tags: [adr, llm, openrouter]
 
   - id: adr-002-markdown-icp
     path: docs/pipeline/adr/ADR-002-markdown-icp.md
     type: adr
     phase: pipeline
-    status: planned
+    status: complete
     tags: [adr, icp, input-format]
 
   - id: adr-003-csv-output
     path: docs/pipeline/adr/ADR-003-csv-output.md
     type: adr
     phase: pipeline
-    status: planned
+    status: complete
     tags: [adr, output, csv]
 
   - id: adr-004-fuzzy-dedup
     path: docs/pipeline/adr/ADR-004-fuzzy-dedup.md
     type: adr
     phase: pipeline
-    status: planned
+    status: complete
     tags: [adr, deduplication, fuzzy-match]
 
   # --- Explanations ---
@@ -89,42 +89,42 @@ nodes:
     path: docs/pipeline/explanation/pipeline-overview.md
     type: explanation
     phase: pipeline
-    status: planned
+    status: complete
     tags: [pipeline, architecture, overview]
 
   - id: explanation-icp-parsing
     path: docs/pipeline/explanation/icp-parsing.md
     type: explanation
     phase: pipeline
-    status: planned
+    status: complete
     tags: [icp, parsing, input]
 
   - id: explanation-search-strategy
     path: docs/pipeline/explanation/search-strategy.md
     type: explanation
     phase: pipeline
-    status: planned
+    status: complete
     tags: [search, tavily, query-generation]
 
   - id: explanation-llm-extraction
     path: docs/pipeline/explanation/llm-extraction.md
     type: explanation
     phase: pipeline
-    status: planned
+    status: complete
     tags: [llm, extraction, openrouter, gemini]
 
   - id: explanation-icp-scoring
     path: docs/pipeline/explanation/icp-scoring.md
     type: explanation
     phase: pipeline
-    status: planned
+    status: complete
     tags: [scoring, icp, llm]
 
   - id: explanation-deduplication
     path: docs/pipeline/explanation/deduplication.md
     type: explanation
     phase: pipeline
-    status: planned
+    status: complete
     tags: [deduplication, fuzzy-match]
 
   # --- Reference ---
@@ -132,28 +132,28 @@ nodes:
     path: docs/pipeline/reference/lead-schema.md
     type: reference
     phase: pipeline
-    status: planned
+    status: complete
     tags: [schema, lead, output, csv]
 
   - id: reference-env-vars
     path: docs/pipeline/reference/env-vars.md
     type: reference
     phase: pipeline
-    status: planned
+    status: complete
     tags: [config, environment, env-vars]
 
   - id: reference-cli-commands
     path: docs/pipeline/reference/cli-commands.md
     type: reference
     phase: pipeline
-    status: planned
+    status: complete
     tags: [cli, typer, commands, flags]
 
   - id: reference-icp-format
     path: docs/pipeline/reference/icp-format.md
     type: reference
     phase: pipeline
-    status: planned
+    status: complete
     tags: [icp, input-format, markdown]
 
   # --- How-To ---
@@ -161,28 +161,28 @@ nodes:
     path: docs/pipeline/how-to/run-pipeline.md
     type: how-to
     phase: pipeline
-    status: planned
+    status: complete
     tags: [cli, run, pipeline]
 
   - id: howto-write-icp
     path: docs/pipeline/how-to/write-icp.md
     type: how-to
     phase: pipeline
-    status: planned
+    status: complete
     tags: [icp, input]
 
   - id: howto-add-search-source
     path: docs/pipeline/how-to/add-search-source.md
     type: how-to
     phase: pipeline
-    status: planned
+    status: complete
     tags: [search, extensibility]
 
   - id: howto-change-llm-model
     path: docs/pipeline/how-to/change-llm-model.md
     type: how-to
     phase: pipeline
-    status: planned
+    status: complete
     tags: [llm, openrouter, config]
 
   # --- Tutorials ---
@@ -190,5 +190,5 @@ nodes:
     path: docs/pipeline/tutorials/first-run.md
     type: tutorial
     phase: pipeline
-    status: planned
+    status: complete
     tags: [onboarding, getting-started, cli]

@@ -1,25 +1,24 @@
-# Lead Gen Factory — Pinned Dependencies
-# Install: pip install -r requirements.txt
-# After install: playwright install chromium
-
 # CLI
-typer==0.15.1
+typer==0.15.2
+click==8.1.8          # pin — click 8.3 breaks typer make_metavar()
 
-# Search & Crawl
+# Search
 tavily-python==0.5.0
+
+# Web crawl
 crawl4ai==0.6.3
 
-# LLM (OpenRouter via OpenAI SDK)
+# LLM (OpenAI-compatible, used with OpenRouter)
 openai==1.68.2
 
-# Data Validation
+# Data validation
 pydantic==2.10.6
 pydantic-settings==2.7.1
 
 # Output
 pandas==2.2.3
 thefuzz==0.22.1
-python-Levenshtein==0.27.0
+python-Levenshtein==0.27.1
 
 # Terminal UI
 rich==13.9.4

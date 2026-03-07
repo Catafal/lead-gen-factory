@@ -1,0 +1,223 @@
+# test_agents.py — Unit tests for all agents with mocked LLM calls.
+# Pattern: patch `src.llm.call_llm_json` to avoid real API calls.
+#          patch `src.pipeline.searcher.search_one` for contact_finder tests.
+
+import json
+import pytest
+from unittest.mock import AsyncMock, patch
+
+from src.agents.icp_parser import parse_icp
+from src.agents.query_generator import generate_queries
+from src.agents.snippet_filter import filter_snippets
+from src.agents.lead_extractor import extract_lead
+from src.agents.icp_scorer import score_lead
+from src.agents.company_extractor import extract_company
+from src.agents.contact_finder import find_contact
+from src.schemas.company import CompanyLead
+
+
+# ── ICP Parser ────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_parse_icp_returns_structured(sample_icp):
+    mock_response = {
+        "target_roles": ["HR Director"],
+        "company_size_min": 50,
+        "company_size_max": 200,
+        "industries": ["technology"],
+        "geographies": ["Spain"],
+        "buying_signals": ["hiring L&D"],
+        "exclude_keywords": ["agency"],
+        "min_fit_score": 6,
+    }
+    with patch("src.agents.icp_parser.call_llm_json", new=AsyncMock(return_value=mock_response)):
+        result = await parse_icp("HR Directors at tech companies in Spain")
+    assert result.target_roles == ["HR Director"]
+    assert result.company_size_min == 50
+    assert result.raw_text == "HR Directors at tech companies in Spain"
+
+
+# ── Query Generator ───────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_generate_queries_returns_list(sample_icp):
+    mock_response = {"queries": ["query 1", "query 2", "query 3"]}
+    with patch("src.agents.query_generator.call_llm_json", new=AsyncMock(return_value=mock_response)):
+        result = await generate_queries(sample_icp)
+    assert len(result) == 3
+    assert all(isinstance(q, str) for q in result)
+
+
+@pytest.mark.asyncio
+async def test_generate_queries_raises_on_empty(sample_icp):
+    with patch("src.agents.query_generator.call_llm_json", new=AsyncMock(return_value={"queries": []})):
+        with pytest.raises(RuntimeError, match="empty"):
+            await generate_queries(sample_icp)
+
+
+# ── Snippet Filter ────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_filter_snippets_returns_urls(sample_icp):
+    results = [
+        {"url": "https://a.com", "title": "HR Director job", "snippet": "Tech company Barcelona"},
+        {"url": "https://b.com", "title": "Irrelevant", "snippet": "Dog food recipes"},
+    ]
+    mock_response = {"relevant_indices": [0]}
+    with patch("src.agents.snippet_filter.call_llm_json", new=AsyncMock(return_value=mock_response)):
+        urls = await filter_snippets(results, sample_icp)
+    assert urls == ["https://a.com"]
+
+
+@pytest.mark.asyncio
+async def test_filter_snippets_empty_input(sample_icp):
+    result = await filter_snippets([], sample_icp)
+    assert result == []
+
+
+# ── Lead Extractor ────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_extract_lead_found(sample_icp):
+    mock_response = {
+        "found": True,
+        "business": "TechCorp SL",
+        "first": "Ana",
+        "last": "García",
+        "linkedin": "https://linkedin.com/in/anagarcia",
+        "website": "https://techcorp.es",
+        "place_of_work": "TechCorp SL, Barcelona",
+    }
+    with patch("src.agents.lead_extractor.call_llm_json", new=AsyncMock(return_value=mock_response)):
+        lead = await extract_lead("page content here", "https://example.com", sample_icp)
+    assert lead is not None
+    assert lead.business == "TechCorp SL"
+    assert lead.first == "Ana"
+
+
+@pytest.mark.asyncio
+async def test_extract_lead_not_found(sample_icp):
+    with patch("src.agents.lead_extractor.call_llm_json", new=AsyncMock(return_value={"found": False})):
+        lead = await extract_lead("irrelevant page", "https://example.com", sample_icp)
+    assert lead is None
+
+
+@pytest.mark.asyncio
+async def test_extract_lead_empty_content(sample_icp):
+    lead = await extract_lead("", "https://example.com", sample_icp)
+    assert lead is None
+
+
+# ── ICP Scorer ────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_score_lead_returns_score(sample_lead, sample_icp):
+    mock_response = {"score": 8, "reason": "Strong match on all ICP criteria."}
+    with patch("src.agents.icp_scorer.call_llm_json", new=AsyncMock(return_value=mock_response)):
+        score, reason = await score_lead(sample_lead, sample_icp)
+    assert score == 8
+    assert "match" in reason.lower()
+
+
+@pytest.mark.asyncio
+async def test_score_lead_clamped(sample_lead, sample_icp):
+    # LLM returns out-of-range score — should be clamped
+    mock_response = {"score": 99, "reason": "Perfect."}
+    with patch("src.agents.icp_scorer.call_llm_json", new=AsyncMock(return_value=mock_response)):
+        score, _ = await score_lead(sample_lead, sample_icp)
+    assert score == 10
+
+
+@pytest.mark.asyncio
+async def test_score_lead_fails_gracefully(sample_lead, sample_icp):
+    with patch("src.agents.icp_scorer.call_llm_json", side_effect=RuntimeError("API down")):
+        score, reason = await score_lead(sample_lead, sample_icp)
+    assert score == 0
+    assert reason == "Scoring failed"
+
+
+# ── Company Extractor ─────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_extract_company_found(sample_icp):
+    mock_response = {
+        "found": True,
+        "business": "TechCorp SL",
+        "website": "https://techcorp.es",
+        "place_of_work": "TechCorp SL, Barcelona",
+    }
+    with patch("src.agents.company_extractor.call_llm_json", new=AsyncMock(return_value=mock_response)):
+        company = await extract_company("page content here", "https://example.com", sample_icp)
+    assert company is not None
+    assert company.business == "TechCorp SL"
+    assert company.website == "https://techcorp.es"
+    assert company.source_url == "https://example.com"
+
+
+@pytest.mark.asyncio
+async def test_extract_company_not_found(sample_icp):
+    with patch("src.agents.company_extractor.call_llm_json", new=AsyncMock(return_value={"found": False})):
+        company = await extract_company("irrelevant page", "https://example.com", sample_icp)
+    assert company is None
+
+
+@pytest.mark.asyncio
+async def test_extract_company_empty_content(sample_icp):
+    # Should return None without calling LLM when content is empty
+    company = await extract_company("", "https://example.com", sample_icp)
+    assert company is None
+
+
+# ── Contact Finder ────────────────────────────────────────────────────────────
+
+@pytest.fixture
+def sample_company() -> CompanyLead:
+    return CompanyLead(
+        business="TechCorp SL",
+        website="https://techcorp.es",
+        place_of_work="TechCorp SL, Barcelona",
+        source_url="https://example.com",
+    )
+
+
+@pytest.mark.asyncio
+async def test_find_contact_extracts_from_snippet(sample_company, sample_icp):
+    mock_snippets = [
+        {
+            "url": "https://linkedin.com/in/anagarcia",
+            "title": "Ana García - HR Director at TechCorp SL",
+            "content": "Ana García · HR Director at TechCorp SL · Barcelona",
+        }
+    ]
+    mock_llm = {"found": True, "first": "Ana", "last": "García", "linkedin": "https://linkedin.com/in/anagarcia"}
+
+    with patch("src.agents.contact_finder.search_one", new=AsyncMock(return_value=mock_snippets)):
+        with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value=mock_llm)):
+            first, last, linkedin = await find_contact(sample_company, sample_icp)
+
+    assert first == "Ana"
+    assert last == "García"
+    assert "anagarcia" in linkedin
+
+
+@pytest.mark.asyncio
+async def test_find_contact_no_results(sample_company, sample_icp):
+    # Tavily returns nothing → should gracefully return (None, None, None)
+    with patch("src.agents.contact_finder.search_one", new=AsyncMock(return_value=[])):
+        first, last, linkedin = await find_contact(sample_company, sample_icp)
+
+    assert first is None
+    assert last is None
+    assert linkedin is None
+
+
+@pytest.mark.asyncio
+async def test_find_contact_llm_no_match(sample_company, sample_icp):
+    mock_snippets = [{"url": "https://linkedin.com/in/someone", "title": "Someone", "content": "Unrelated"}]
+    with patch("src.agents.contact_finder.search_one", new=AsyncMock(return_value=mock_snippets)):
+        with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value={"found": False})):
+            first, last, linkedin = await find_contact(sample_company, sample_icp)
+
+    assert first is None
+    assert last is None
+    assert linkedin is None

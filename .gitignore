@@ -1,89 +1,27 @@
-# ===========================
-# Lead Gen Factory — .gitignore
-# ===========================
-
-# ---------- Python ----------
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
-*.egg
+*.pyo
+.venv/
+venv/
 *.egg-info/
 dist/
 build/
-eggs/
-*.whl
-pip-wheel-metadata/
+.eggs/
 
-# ---------- Virtual Environment ----------
-.venv/
-venv/
-ENV/
-env/
-
-# ---------- Environment / Secrets — SECURITY CRITICAL ----------
+# Env
 .env
-.env.local
-.env.*.local
-.env.development
-.env.production
-.env.test
 
-# ---------- API Tokens and Secrets — SECURITY CRITICAL ----------
-*.key
-*.pem
-secrets/
-.secrets
-
-# ---------- Testing ----------
-.pytest_cache/
-htmlcov/
-.coverage
-.coverage.*
-coverage.xml
-*.cover
-
-# ---------- Mypy / Typing ----------
-.mypy_cache/
-.dmypy.json
-dmypy.json
-
-# ---------- Playwright / crawl4ai ----------
-playwright-browsers/
-
-# ---------- Output ----------
-# Generated lead CSV files (user-specific data, not committed)
+# Output files
 leads_*.csv
-output/
-*.csv
 
-# ---------- Logs ----------
-*.log
-logs/
+# Pytest
+.pytest_cache/
+.coverage
+htmlcov/
 
-# ---------- IDE / Editor ----------
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
-# ---------- AI Assistants ----------
-.claude/
-.gemini/
-
-# ---------- macOS ----------
+# Editor
 .DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-
-# ---------- Windows ----------
-Thumbs.db
-ehthumbs.db
-
-# ---------- Misc ----------
-*.bak
-*.tmp
-*.temp
+.idea/
+.vscode/
+*.swp

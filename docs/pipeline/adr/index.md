@@ -1,22 +1,14 @@
-# ADR Registry
+# Architecture Decision Records
 
-All architectural decision records for the Lead Gen Factory pipeline.
-Never delete an ADR — only supersede with a newer one.
+Permanent log of key decisions made while building the pipeline.
+Add a new ADR whenever a decision changes architecture, constraints, or standards.
 
-| # | Title | Status | One-line summary |
-|---|---|---|---|
-| ADR-000 | Template | complete | Blank template for new ADRs |
-| ADR-001 | OpenRouter over direct APIs | planned | [TODO] |
-| ADR-002 | Markdown ICP over JSON | planned | [TODO] |
-| ADR-003 | CSV output for MVP | planned | [TODO] |
-| ADR-004 | Fuzzy dedup strategy | planned | [TODO] |
+| ADR | Decision | Status |
+|---|---|---|
+| [ADR-001](ADR-001-openrouter.md) | Use OpenRouter as LLM provider | Accepted |
+| [ADR-002](ADR-002-markdown-icp.md) | ICP input as free-text markdown | Accepted |
+| [ADR-003](ADR-003-csv-output.md) | CSV as output format (not database) | Accepted |
+| [ADR-004](ADR-004-fuzzy-dedup.md) | Fuzzy string matching for deduplication | Accepted |
 
-## How to Add an ADR
-
-1. Copy `ADR-000-template.md` to `ADR-XXX-short-title.md`
-2. Fill in all sections — especially **Alternatives Considered**
-3. Set status to `Proposed`
-4. Add a row to this registry
-5. Add an entry to `docs/graph/catalog.yaml`
-6. Add an edge in `docs/graph/edges.yaml` linking it to the explanation doc it relates to
-7. Get it reviewed, then change status to `Accepted`
+## ADR Template
+Copy `ADR-000-template.md` for new decisions.

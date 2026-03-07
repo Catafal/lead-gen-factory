@@ -1,31 +1,40 @@
 # Pipeline — Documentation Hub
 
-> [TODO: One-paragraph description of the pipeline architecture]
+A headless CLI pipeline: free-text ICP → web search → LLM extraction → scored CSV.
+9 sequential stages, ~44 LLM calls per run, ~5 minutes end-to-end.
 
 ## What's in This Section
 
 | Subfolder | What it contains |
 |---|---|
-| `tutorials/` | Learning-oriented: step-by-step from zero to a working result |
-| `how-to/` | Task-oriented: direct steps for specific tasks |
-| `reference/` | Lookup-oriented: exact specs, schemas, env vars, CLI flags |
-| `explanation/` | Understanding-oriented: the "why" behind design decisions |
-| `adr/` | Decision records: permanent log of architectural choices |
+| `tutorials/` | First run from zero to a working CSV |
+| `how-to/` | Task guides: run, write ICP, change model, add source |
+| `reference/` | Exact specs: lead schema, CLI flags, env vars, ICP format |
+| `explanation/` | Why it works the way it does |
+| `adr/` | Permanent log of architectural decisions |
 
-## Architecture Overview
-
-[TODO: ASCII diagram or description of the pipeline stages]
+## Pipeline at a Glance
 
 ```
-ICP input → Query gen → Tavily search → crawl4ai crawl → LLM extraction → ICP scoring → Dedup → CSV output
+ICP text (--icp file or --icp-text "...")
+  │
+  [1] icp_parser      → ICPInput (structured)
+  [2] query_generator → 10 search queries
+  [3] searcher        → ~100 raw results (Tavily, parallel)
+  [4] snippet_filter  → ~30 relevant URLs (1 batch LLM call)
+  [5] crawler         → page markdown (crawl4ai, parallel)
+  [6] lead_extractor  → Lead | None (per page)
+  [7] icp_scorer      → score 0-10 + reason (per lead)
+  [8] deduplicator    → unique leads (fuzzy match, pure Python)
+  [9] filter + sort   → leads with score ≥ min_fit_score
+  │
+  leads_YYYYMMDD.csv
 ```
 
-## Open Decisions
-
-[TODO: List any decisions that are still unresolved and blocking implementation]
+## Navigation Map
+Goal-based routes: `NAVIGATION_MAP.md`
 
 ## Key Links
-
-- Navigation map (goal-based routes): `NAVIGATION_MAP.md`
 - Full linear reading path: `docs/books/lead-gen-factory.md`
 - All docs as graph: `docs/graph/catalog.yaml`
+- Start here: `tutorials/first-run.md`

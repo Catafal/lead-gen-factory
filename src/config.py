@@ -1,0 +1,31 @@
+# config.py — Single source of truth for all settings.
+# All modules must import `settings` from here. Never use os.environ directly.
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Loads all configuration from environment variables / .env file."""
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # API keys
+    tavily_api_key: str
+    openrouter_api_key: str
+
+    # LLM settings
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    default_llm_model: str = "google/gemini-2.0-flash-001"
+    fallback_llm_model: str = "anthropic/claude-3-5-haiku"
+
+    # Pipeline tuning
+    max_search_results: int = 10       # results per query from Tavily
+    max_concurrent_crawls: int = 5     # parallel crawl4ai sessions
+    max_contact_searches: int = 3      # Tavily results per company in Pass 2 contact search
+
+    # Logging
+    log_level: str = "INFO"
+
+
+# Module-level singleton — import this everywhere
+settings = Settings()
