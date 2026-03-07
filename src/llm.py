@@ -1,10 +1,16 @@
 # llm.py — Single LLM call boundary for the entire pipeline.
 #
-# Every agent calls `call_llm()` from here. This is the only place
+# Every agent calls `call_llm_json()` from here. This is the only place
 # in the codebase that knows about HTTP / the OpenAI SDK.
 #
-# To mock the LLM in tests: patch `src.llm.call_llm`.
+# To mock the LLM in tests: patch `src.llm.call_llm_json`.
 # To swap providers: change this file only.
+#
+# WHY json_schema INSTEAD OF json_object:
+#   `json_object` mode only tells the model "return valid JSON" — it can
+#   legally return an array ([...]) or a scalar, which crashes .get() calls.
+#   `json_schema` with `"type": "object"` guarantees a dict at the top level.
+#   Agents that define their schema get full field-type enforcement on top of that.
 
 import json
 import logging
@@ -25,22 +31,21 @@ _client = AsyncOpenAI(
 async def call_llm(
     prompt: str,
     system: str = "You are a helpful assistant.",
-    json_mode: bool = False,
+    response_format: dict | None = None,
     model: str | None = None,
 ) -> str:
     """
     Call the LLM and return the response as a string.
 
     Args:
-        prompt:    User message to send.
-        system:    System prompt (role definition).
-        json_mode: If True, instructs the model to respond with valid JSON only.
-                   Use this when agents need structured extraction.
-        model:     Override the default model. Falls back to settings.default_llm_model.
+        prompt:          User message to send.
+        system:          System prompt (role definition).
+        response_format: Optional OpenRouter response_format dict.
+                         Pass {"type": "json_schema", ...} for structured output.
+        model:           Override the default model.
 
     Returns:
         The model's response content as a plain string.
-        If json_mode=True, the string will be valid JSON (parse it with json.loads).
 
     Raises:
         RuntimeError: If the LLM call fails after the SDK's built-in retries.
@@ -55,10 +60,10 @@ async def call_llm(
         ],
     }
 
-    if json_mode:
-        kwargs["response_format"] = {"type": "json_object"}
+    if response_format:
+        kwargs["response_format"] = response_format
 
-    logger.debug("LLM call | model=%s | json=%s | prompt_len=%d", chosen_model, json_mode, len(prompt))
+    logger.debug("LLM call | model=%s | prompt_len=%d", chosen_model, len(prompt))
 
     try:
         response = await _client.chat.completions.create(**kwargs)
@@ -70,16 +75,62 @@ async def call_llm(
         raise RuntimeError(f"LLM call failed: {exc}") from exc
 
 
-async def call_llm_json(prompt: str, system: str = "You are a helpful assistant.", model: str | None = None) -> dict:
+async def call_llm_json(
+    prompt: str,
+    system: str = "You are a helpful assistant.",
+    schema: dict | None = None,
+    model: str | None = None,
+) -> dict:
     """
-    Convenience wrapper: calls LLM in JSON mode and returns parsed dict.
+    Call the LLM with structured output (json_schema mode) and return a parsed dict.
+
+    Uses OpenRouter's `json_schema` response_format, which enforces a JSON object
+    at the top level — preventing models from returning arrays or scalars.
+
+    Args:
+        prompt:  User message.
+        system:  System prompt.
+        schema:  Optional JSON Schema dict describing expected response fields.
+                 When provided, the model is constrained to that shape.
+                 When None, a minimal {"type": "object"} is used — still guarantees
+                 a dict, while allowing any fields (safe default for all agents).
+        model:   Override the default model.
+
+    Returns:
+        Parsed dict from the LLM response.
 
     Raises:
         RuntimeError: If the response is not valid JSON.
     """
-    raw = await call_llm(prompt=prompt, system=system, json_mode=True, model=model)
+    # Build structured output format.
+    # strict: False — allows the "found: false" pattern (partial response shapes)
+    # without requiring every property to always be present.
+    response_format = {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "result",
+            "strict": False,
+            "schema": schema if schema is not None else {"type": "object"},
+        },
+    }
+
+    raw = await call_llm(
+        prompt=prompt,
+        system=system,
+        response_format=response_format,
+        model=model,
+    )
+
     try:
-        return json.loads(raw)
+        parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
         logger.error("LLM returned invalid JSON: %s", raw[:200])
         raise RuntimeError(f"LLM returned invalid JSON: {exc}") from exc
+
+    # Last-resort safety net: some models ignore structured output constraints.
+    # If they return a non-dict, log and return {} so callers hit "not found" logic.
+    if not isinstance(parsed, dict):
+        logger.warning("LLM returned JSON %s instead of object — treating as empty.", type(parsed).__name__)
+        return {}
+
+    return parsed

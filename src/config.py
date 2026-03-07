@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     max_concurrent_crawls: int = 5     # parallel crawl4ai sessions
     max_contact_searches: int = 3      # Tavily results per company in Pass 2 contact search
 
+    # Cross-run dedup — path to the persistent seen-companies JSON file
+    seen_companies_path: str = "seen_companies.json"
+
     # Logging
     log_level: str = "INFO"
 

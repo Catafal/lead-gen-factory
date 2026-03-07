@@ -9,6 +9,10 @@ Add a new ADR whenever a decision changes architecture, constraints, or standard
 | [ADR-002](ADR-002-markdown-icp.md) | ICP input as free-text markdown | Accepted |
 | [ADR-003](ADR-003-csv-output.md) | CSV as output format (not database) | Accepted |
 | [ADR-004](ADR-004-fuzzy-dedup.md) | Fuzzy string matching for deduplication | Accepted |
+| [ADR-005](ADR-005-two-pass-pipeline.md) | Two-pass pipeline (company then contact) | Accepted |
+| [ADR-006](ADR-006-contact-tier-fallback.md) | 3-tier contact fallback (hr → ops → CEO) | Accepted |
+| [ADR-007](ADR-007-cross-run-dedup.md) | Cross-run dedup via SeenTracker JSON file | Accepted |
+| [ADR-008](ADR-008-structured-outputs.md) | Structured outputs via json_schema mode | Accepted |
 
 ## ADR Template
 Copy `ADR-000-template.md` for new decisions.

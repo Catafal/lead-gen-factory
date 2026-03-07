@@ -13,6 +13,15 @@ from src.schemas.icp import ICPInput
 
 logger = logging.getLogger(__name__)
 
+# Structured output schema — an array of integer indices referencing the input list.
+_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "relevant_indices": {"type": "array", "items": {"type": "integer"}},
+    },
+    "required": ["relevant_indices"],
+}
+
 _SYSTEM = "You are a B2B lead research assistant. Filter web search results for relevance."
 
 _PROMPT_TEMPLATE = """
@@ -83,7 +92,7 @@ async def filter_snippets(
         snippets_block=snippets_block,
     )
 
-    data = await call_llm_json(prompt=prompt, system=_SYSTEM)
+    data = await call_llm_json(prompt=prompt, system=_SYSTEM, schema=_RESPONSE_SCHEMA)
     relevant_indices = data.get("relevant_indices", [])
 
     # Map indices back to URLs, guarding against out-of-range

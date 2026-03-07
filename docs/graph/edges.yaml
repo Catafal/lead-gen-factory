@@ -57,6 +57,24 @@ edges:
     to: explanation-deduplication
     relation: adr-for
 
+  # New ADRs relate to explanation/reference docs
+  - from: adr-005-two-pass-pipeline
+    to: explanation-pipeline-overview
+    relation: adr-for
+
+  - from: adr-006-contact-tier-fallback
+    to: explanation-contact-discovery
+    relation: adr-for
+
+  - from: adr-007-cross-run-dedup
+    to: explanation-deduplication
+    relation: adr-for
+
+  # How-to depends on ADR for context
+  - from: howto-reset-seen-companies
+    to: adr-007-cross-run-dedup
+    relation: depends-on
+
   # Explanation chain — pipeline overview elaborates into sub-topics
   - from: explanation-pipeline-overview
     to: explanation-icp-parsing
@@ -76,4 +94,12 @@ edges:
 
   - from: explanation-pipeline-overview
     to: explanation-deduplication
+    relation: elaborates
+
+  - from: explanation-pipeline-overview
+    to: explanation-contact-discovery
+    relation: elaborates
+
+  - from: explanation-contact-discovery
+    to: reference-lead-schema
     relation: elaborates

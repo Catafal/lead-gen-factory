@@ -193,22 +193,24 @@ async def test_find_contact_extracts_from_snippet(sample_company, sample_icp):
 
     with patch("src.agents.contact_finder.search_one", new=AsyncMock(return_value=mock_snippets)):
         with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value=mock_llm)):
-            first, last, linkedin = await find_contact(sample_company, sample_icp)
+            first, last, linkedin, tier = await find_contact(sample_company, sample_icp)
 
     assert first == "Ana"
     assert last == "García"
     assert "anagarcia" in linkedin
+    assert tier == "hr"  # found at first tier
 
 
 @pytest.mark.asyncio
 async def test_find_contact_no_results(sample_company, sample_icp):
-    # Tavily returns nothing → should gracefully return (None, None, None)
+    # Tavily returns nothing on ALL tiers → gracefully return (None, None, None, None)
     with patch("src.agents.contact_finder.search_one", new=AsyncMock(return_value=[])):
-        first, last, linkedin = await find_contact(sample_company, sample_icp)
+        first, last, linkedin, tier = await find_contact(sample_company, sample_icp)
 
     assert first is None
     assert last is None
     assert linkedin is None
+    assert tier is None
 
 
 @pytest.mark.asyncio
@@ -216,8 +218,54 @@ async def test_find_contact_llm_no_match(sample_company, sample_icp):
     mock_snippets = [{"url": "https://linkedin.com/in/someone", "title": "Someone", "content": "Unrelated"}]
     with patch("src.agents.contact_finder.search_one", new=AsyncMock(return_value=mock_snippets)):
         with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value={"found": False})):
-            first, last, linkedin = await find_contact(sample_company, sample_icp)
+            first, last, linkedin, tier = await find_contact(sample_company, sample_icp)
 
     assert first is None
     assert last is None
     assert linkedin is None
+    assert tier is None
+
+
+@pytest.mark.asyncio
+async def test_find_contact_falls_back_to_operations(sample_company, sample_icp):
+    # Tier 1 (HR) returns no results, Tier 2 (operations) finds COO
+    mock_coo_snippets = [
+        {
+            "url": "https://linkedin.com/in/jordicoo",
+            "title": "Jordi Puig - COO at TechCorp SL",
+            "content": "Jordi Puig · COO at TechCorp SL · Barcelona",
+        }
+    ]
+    mock_coo_llm = {"found": True, "first": "Jordi", "last": "Puig", "linkedin": "https://linkedin.com/in/jordicoo"}
+
+    # search_one: return [] for tier 1, then return snippets for tier 2
+    search_results = [[], mock_coo_snippets, []]  # tier1=empty, tier2=hit
+    with patch("src.agents.contact_finder.search_one", new=AsyncMock(side_effect=search_results)):
+        with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value=mock_coo_llm)):
+            first, last, linkedin, tier = await find_contact(sample_company, sample_icp)
+
+    assert first == "Jordi"
+    assert last == "Puig"
+    assert tier == "operations"
+
+
+@pytest.mark.asyncio
+async def test_find_contact_falls_back_to_leadership(sample_company, sample_icp):
+    # Tiers 1 + 2 return no results, Tier 3 (leadership) finds CEO
+    mock_ceo_snippets = [
+        {
+            "url": "https://linkedin.com/in/mariaceo",
+            "title": "Maria Soler - CEO at TechCorp SL",
+            "content": "Maria Soler · CEO & Founder at TechCorp SL · Barcelona",
+        }
+    ]
+    mock_ceo_llm = {"found": True, "first": "Maria", "last": "Soler", "linkedin": "https://linkedin.com/in/mariaceo"}
+
+    search_results = [[], [], mock_ceo_snippets]  # tier1=empty, tier2=empty, tier3=hit
+    with patch("src.agents.contact_finder.search_one", new=AsyncMock(side_effect=search_results)):
+        with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value=mock_ceo_llm)):
+            first, last, linkedin, tier = await find_contact(sample_company, sample_icp)
+
+    assert first == "Maria"
+    assert last == "Soler"
+    assert tier == "leadership"

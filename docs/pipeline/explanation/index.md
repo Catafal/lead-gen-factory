@@ -7,12 +7,13 @@ Read these before writing code that touches the related component.
 
 | Doc | Topic | Status |
 |---|---|---|
-| `pipeline-overview.md` | Full pipeline architecture and flow | planned |
-| `icp-parsing.md` | How ICP files are parsed into search parameters | planned |
-| `search-strategy.md` | How queries are generated and search results filtered | planned |
-| `llm-extraction.md` | How LLM extracts structured leads from crawled pages | planned |
-| `icp-scoring.md` | How leads are scored for ICP fit | planned |
-| `deduplication.md` | Why fuzzy matching, how the dedup logic works | planned |
+| `pipeline-overview.md` | Two-pass pipeline architecture and flow | complete |
+| `contact-discovery.md` | LinkedIn snippet strategy and 3-tier contact fallback | complete |
+| `icp-parsing.md` | How ICP files are parsed into search parameters | complete |
+| `search-strategy.md` | How queries are generated and search results filtered | complete |
+| `llm-extraction.md` | How LLM extracts structured leads from crawled pages | complete |
+| `icp-scoring.md` | How leads are scored for ICP fit | complete |
+| `deduplication.md` | Fuzzy dedup within-run + cross-run (SeenTracker) | complete |
 
 ## Writing Guide
 

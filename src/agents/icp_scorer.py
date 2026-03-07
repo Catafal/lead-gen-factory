@@ -11,6 +11,16 @@ from src.schemas.lead import Lead
 
 logger = logging.getLogger(__name__)
 
+# Structured output schema — score integer + one-sentence reason string.
+_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "score":  {"type": "integer"},
+        "reason": {"type": "string"},
+    },
+    "required": ["score", "reason"],
+}
+
 _SYSTEM = "You are a B2B sales qualification expert. Score leads against an ICP objectively."
 
 _PROMPT_TEMPLATE = """
@@ -81,7 +91,7 @@ async def score_lead(lead: Lead, icp: ICPInput) -> tuple[int, str]:
     )
 
     try:
-        data = await call_llm_json(prompt=prompt, system=_SYSTEM)
+        data = await call_llm_json(prompt=prompt, system=_SYSTEM, schema=_RESPONSE_SCHEMA)
         score = int(data.get("score", 0))
         reason = str(data.get("reason", ""))
         # Clamp to valid range in case the LLM goes out of bounds

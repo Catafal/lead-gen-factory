@@ -15,6 +15,18 @@ from src.schemas.icp import ICPInput
 
 logger = logging.getLogger(__name__)
 
+# Structured output schema — mirrors CompanyLead fields plus the found flag.
+# strict: False allows returning just {"found": false} without the other fields.
+_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "found":         {"type": "boolean"},
+        "business":      {"type": "string"},
+        "website":       {"type": "string"},
+        "place_of_work": {"type": "string"},
+    },
+}
+
 _SYSTEM = "You are a B2B data extraction specialist. Extract structured company information from web page content."
 
 _PROMPT_TEMPLATE = """Extract the main company from this web page that matches the ICP below.
@@ -80,7 +92,7 @@ async def extract_company(
         content=page_content[:4000],
     )
 
-    data = await call_llm_json(prompt=prompt, system=_SYSTEM)
+    data = await call_llm_json(prompt=prompt, system=_SYSTEM, schema=_RESPONSE_SCHEMA)
 
     if not data.get("found"):
         logger.debug("No matching company found on: %s", url)

@@ -19,9 +19,11 @@ from src.agents.icp_parser import parse_icp
 from src.agents.icp_scorer import score_lead
 from src.agents.query_generator import generate_queries
 from src.agents.snippet_filter import filter_snippets
+from src.config import settings
 from src.pipeline.crawler import crawl_urls
 from src.pipeline.deduplicator import deduplicate
 from src.pipeline.searcher import search_all
+from src.pipeline.seen_tracker import SeenTracker
 from src.schemas.company import CompanyLead
 from src.schemas.icp import ICPInput
 from src.schemas.lead import Lead
@@ -36,6 +38,7 @@ async def _pass1_discover_companies(
     icp: ICPInput,
     queries: list[str],
     on_progress: ProgressCallback | None,
+    tracker: SeenTracker | None = None,
 ) -> list[CompanyLead]:
     """
     Pass 1: Find companies that match the ICP.
@@ -95,19 +98,22 @@ async def _pass1_discover_companies(
 
     _p(f"[Pass 1] Found {len(companies)} companies before dedup.")
 
-    # Deduplicate by business name (reuse existing fuzzy dedup logic)
-    # We adapt by creating dummy Leads with score=0 to pass through deduplicator,
-    # then reconstruct CompanyLeads — simpler: just deduplicate manually by name.
-    seen: dict[str, CompanyLead] = {}
+    # Within-run dedup by exact normalized name (fast — fuzzy dedup is in deduplicator.py)
+    seen_names: dict[str, CompanyLead] = {}
     for c in companies:
         key = c.business.lower().strip()
-        if key not in seen:
-            seen[key] = c
+        if key not in seen_names:
+            seen_names[key] = c
 
-    unique = list(seen.values())
+    unique = list(seen_names.values())
     removed = len(companies) - len(unique)
     if removed:
         logger.info("[Pass 1] Dedup: removed %d duplicate companies", removed)
+
+    # Cross-run dedup — skip companies already found in previous runs
+    if tracker:
+        unique = tracker.filter_new(unique)
+        _p(f"[Pass 1] After cross-run dedup: {len(unique)} new companies to process.")
 
     _p(f"[Pass 1] Complete: {len(unique)} unique companies.")
     return unique
@@ -148,10 +154,10 @@ async def _pass2_find_contacts(
     for i, company in enumerate(companies, 1):
         _p(f"[Pass 2] {i}/{len(companies)}: {company.business}")
 
-        # Find named contact via LinkedIn snippet (no crawl)
-        first, last, linkedin = await find_contact(company, icp)
+        # Find named contact via LinkedIn snippet (no crawl) — 3-tier fallback
+        first, last, linkedin, tier = await find_contact(company, icp)
 
-        # Build the Lead — contact fields may be None if not found
+        # Build the Lead — contact fields may be None if not found at any tier
         lead = Lead(
             business=company.business,
             first=first,
@@ -161,6 +167,7 @@ async def _pass2_find_contacts(
             place_of_work=company.place_of_work,
             date=today,
             source_url=company.source_url,
+            contact_tier=tier,
         )
 
         # Score against ICP
@@ -170,8 +177,16 @@ async def _pass2_find_contacts(
 
         leads.append(lead)
 
-    contact_count = sum(1 for l in leads if l.first)
-    _p(f"[Pass 2] Complete: {len(leads)} leads, {contact_count} with named contact.")
+    # Tier breakdown summary — useful for gauging outreach strategy
+    tier_counts = {"hr": 0, "operations": 0, "leadership": 0, None: 0}
+    for l in leads:
+        tier_counts[l.contact_tier] = tier_counts.get(l.contact_tier, 0) + 1
+
+    _p(
+        f"[Pass 2] Complete: {len(leads)} leads — "
+        f"hr={tier_counts['hr']} ops={tier_counts['operations']} "
+        f"leadership={tier_counts['leadership']} no-contact={tier_counts[None]}"
+    )
     return leads
 
 
@@ -215,11 +230,16 @@ async def run_pipeline(
         _p(f"Dry run complete — {len(queries)} queries generated.")
         return icp, queries, []
 
-    # ── Pass 1: Company discovery ─────────────────────────────────────────────
-    companies = await _pass1_discover_companies(icp, queries, on_progress)
+    # ── Cross-run tracker — loads seen companies from previous runs ───────────
+    tracker = SeenTracker(settings.seen_companies_path)
+    if tracker.count:
+        _p(f"Cross-run dedup: {tracker.count} companies seen in previous runs.")
+
+    # ── Pass 1: Company discovery (filters out previously seen companies) ─────
+    companies = await _pass1_discover_companies(icp, queries, on_progress, tracker)
 
     if not companies:
-        _p("No companies found. Try broader ICP or different queries.")
+        _p("No new companies found. All discovered companies were seen in previous runs.")
         return icp, queries, []
 
     # ── Pass 2: Contact discovery + scoring ───────────────────────────────────
@@ -234,6 +254,9 @@ async def run_pipeline(
     unique_leads = deduplicate(raw_leads)
 
     final_leads = [l for l in unique_leads if l.icp_fit_score >= min_score]
+
+    # ── Persist new companies so future runs skip them ────────────────────────
+    tracker.add_and_save([l.business for l in final_leads])
 
     _p(
         f"Pipeline complete: {len(final_leads)} leads "

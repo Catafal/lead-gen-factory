@@ -41,6 +41,28 @@ A pure function (no LLM, no I/O) is:
 LLM dedup would improve accuracy for edge cases but adds latency and cost for
 marginal gain at this scale.
 
+## Cross-Run Deduplication (SeenTracker)
+
+The within-run deduplicator only removes duplicates within a single pipeline run.
+Without cross-run dedup, every run re-discovers the same companies and spends
+Pass 2 contact-searching for them again — wasting Tavily quota.
+
+`SeenTracker` (`src/pipeline/seen_tracker.py`) persists company names across runs:
+
+1. **On startup**: loads `seen_companies.json` from the project root.
+2. **After Pass 1**: filters out companies already in the file (`filter_new()`).
+3. **After final leads**: appends new companies to the file (`add_and_save()`).
+
+Uses the same fuzzy matching threshold (85) as the within-run deduplicator, so
+"Acme Corp" seen last week correctly blocks "Acme Corporation" found today.
+
+To reset (start fresh): delete `seen_companies.json`. The pipeline recreates it.
+
+File path is configurable via `SEEN_COMPANIES_PATH` env var.
+
 ## Related
 - Dedup code: `src/pipeline/deduplicator.py`
+- Cross-run dedup code: `src/pipeline/seen_tracker.py`
 - Decision record: `adr/ADR-004-fuzzy-dedup.md`
+- Cross-run dedup decision: `adr/ADR-007-cross-run-dedup.md`
+- Reset guide: `how-to/reset-seen-companies.md`

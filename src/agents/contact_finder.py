@@ -7,11 +7,16 @@
 #   "Ana García · HR Director at Capchase · Barcelona · linkedin.com/in/anagarcia"
 # All the data we need is in the snippet itself. We never need to load the page.
 #
-# Flow:
-#   1. Build a targeted query: site:linkedin.com/in/ "HR Director" "CompanyName"
-#   2. Call Tavily for 3 results (snippets only)
-#   3. Pass all snippets to LLM in ONE call → extract best match
-#   4. Return (first, last, linkedin_url) or (None, None, None)
+# 3-TIER FALLBACK — mirrors the real buying hierarchy at 50-200 person companies:
+#   Tier 1 "hr"         → ICP target roles (HR Director, Head of People...)
+#                          Best contact: feels the pain, drives adoption.
+#   Tier 2 "operations" → COO / VP Operations
+#                          Often owns HR at this company size. Cares about efficiency.
+#   Tier 3 "leadership" → CEO / Founder
+#                          Final decision maker. Involved in tooling at this scale.
+#
+# We try each tier in order and stop as soon as we find a match (early exit).
+# The tier is returned alongside the contact so outreach can be personalized.
 
 import logging
 
@@ -22,6 +27,23 @@ from src.schemas.company import CompanyLead
 from src.schemas.icp import ICPInput
 
 logger = logging.getLogger(__name__)
+
+# Fallback roles — stable business logic, not config.
+# Tier 1 is built dynamically from icp.target_roles (varies per ICP).
+_OPERATIONS_ROLES = ["COO", "VP Operations", "Chief Operating Officer", "VP People & Operations"]
+_LEADERSHIP_ROLES = ["CEO", "Founder", "Co-founder", "Managing Director", "General Manager"]
+
+# Structured output schema — found flag + person contact fields.
+# strict: False allows returning just {"found": false} when no match is found.
+_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "found":    {"type": "boolean"},
+        "first":    {"type": "string"},
+        "last":     {"type": "string"},
+        "linkedin": {"type": "string"},
+    },
+}
 
 _SYSTEM = "You are a B2B sales researcher extracting contact information from LinkedIn search snippets."
 
@@ -50,37 +72,36 @@ Return JSON:
 """
 
 
-async def find_contact(
-    company: CompanyLead,
-    icp: ICPInput,
+async def _search_tier(
+    company_name: str,
+    roles: list[str],
+    max_results: int,
 ) -> tuple[str | None, str | None, str | None]:
     """
-    Find a named contact for a company using LinkedIn snippet search.
+    Search LinkedIn snippets for a contact matching any of the given roles at this company.
 
-    Pass 2 agent — NO page crawling. Reads Tavily snippets only.
+    Single-responsibility helper — handles ONE tier search end-to-end:
+      build query → Tavily → format snippets → LLM extract → return contact or None.
 
     Args:
-        company: The company to find a contact for (from Pass 1).
-        icp:     Parsed ICP — used to target the right role in the search query.
+        company_name: Company to search within (used in query + LLM prompt).
+        roles:        Role titles to search for (e.g. ["HR Director", "Head of People"]).
+        max_results:  Max Tavily results to fetch for this tier.
 
     Returns:
-        Tuple of (first, last, linkedin_url). All None if no contact found.
+        (first, last, linkedin_url) if found, (None, None, None) if not.
     """
-    # Build targeted LinkedIn person search query
-    # Using site: operator + quoted role + quoted company name for precision
-    roles_snippet = " OR ".join(f'"{r}"' for r in icp.target_roles[:3])
-    query = f'site:linkedin.com/in/ ({roles_snippet}) "{company.business}"'
+    # Build targeted query: site: operator + OR-joined roles + quoted company name
+    roles_query = " OR ".join(f'"{r}"' for r in roles[:4])  # cap at 4 to keep query clean
+    query = f'site:linkedin.com/in/ ({roles_query}) "{company_name}"'
 
-    logger.debug("Contact search query: %s", query)
+    logger.debug("Tier search query: %s", query)
 
-    # Fetch snippets (no crawl — Tavily returns the person data in the snippet itself)
-    results = await search_one(query, max_results=settings.max_contact_searches)
-
+    results = await search_one(query, max_results=max_results)
     if not results:
-        logger.debug("No LinkedIn snippets found for '%s'", company.business)
         return None, None, None
 
-    # Format all snippets for the LLM in one batch call
+    # Format snippets for batch LLM call — all in one request, not per snippet
     snippets_text = "\n\n".join(
         f"[{i+1}] URL: {r.get('url', '')}\n"
         f"    Title: {r.get('title', '')}\n"
@@ -89,22 +110,62 @@ async def find_contact(
     )
 
     prompt = _PROMPT_TEMPLATE.format(
-        business=company.business,
-        roles=", ".join(icp.target_roles),
+        business=company_name,
+        roles=", ".join(roles),
         snippets=snippets_text,
     )
 
-    data = await call_llm_json(prompt=prompt, system=_SYSTEM)
+    data = await call_llm_json(prompt=prompt, system=_SYSTEM, schema=_RESPONSE_SCHEMA)
 
     if not data.get("found"):
-        logger.debug("LLM found no contact match for '%s'", company.business)
         return None, None, None
 
-    first = data.get("first") or None
-    last = data.get("last") or None
-    linkedin = data.get("linkedin") or None
+    return data.get("first") or None, data.get("last") or None, data.get("linkedin") or None
 
+
+async def find_contact(
+    company: CompanyLead,
+    icp: ICPInput,
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """
+    Find a named contact for a company using LinkedIn snippet search.
+
+    Tries 3 tiers in order, stopping as soon as a contact is found:
+      1. ICP target roles  (HR Director, Head of People...)  → tier="hr"
+      2. Operations roles  (COO, VP Operations...)           → tier="operations"
+      3. Leadership roles  (CEO, Founder...)                 → tier="leadership"
+
+    Pass 2 agent — NO page crawling. Reads Tavily snippets only.
+
+    Args:
+        company: The company to find a contact for (from Pass 1).
+        icp:     Parsed ICP — Tier 1 roles come from icp.target_roles.
+
+    Returns:
+        4-tuple: (first, last, linkedin_url, contact_tier).
+        All None if no contact found across all tiers.
+    """
+    max_results = settings.max_contact_searches
+
+    # Tier 1 — ICP target roles (the ideal champion: HR Director, Head of People...)
+    first, last, linkedin = await _search_tier(company.business, icp.target_roles, max_results)
     if first or last:
-        logger.debug("Found contact: %s %s at %s", first, last, company.business)
+        logger.info("Contact found [hr tier]: %s %s at %s", first, last, company.business)
+        return first, last, linkedin, "hr"
 
-    return first, last, linkedin
+    # Tier 2 — Operations (COO often owns HR in a 50-200 person company)
+    logger.debug("No HR contact found for '%s', trying operations tier...", company.business)
+    first, last, linkedin = await _search_tier(company.business, _OPERATIONS_ROLES, max_results)
+    if first or last:
+        logger.info("Contact found [operations tier]: %s %s at %s", first, last, company.business)
+        return first, last, linkedin, "operations"
+
+    # Tier 3 — Leadership (CEO/Founder — final decision maker at this company size)
+    logger.debug("No operations contact found for '%s', trying leadership tier...", company.business)
+    first, last, linkedin = await _search_tier(company.business, _LEADERSHIP_ROLES, max_results)
+    if first or last:
+        logger.info("Contact found [leadership tier]: %s %s at %s", first, last, company.business)
+        return first, last, linkedin, "leadership"
+
+    logger.debug("No contact found across all tiers for '%s'", company.business)
+    return None, None, None, None

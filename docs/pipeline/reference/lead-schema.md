@@ -18,14 +18,26 @@ Every lead in the output CSV maps to one `Lead` Pydantic model instance.
 | `icp_fit_score` | int (0–10) | ✅ | ICP fit score assigned by icp_scorer |
 | `icp_fit_reason` | str | ✅ | One-sentence LLM explanation for the score |
 | `source_url` | str | ✅ | URL the lead was extracted from |
+| `contact_tier` | str \| None | — | Which fallback tier found this contact (see below) |
+
+## `contact_tier` Values
+
+Tells outreach which angle to use. Set by `contact_finder` in Pass 2.
+
+| Value | Meaning | Outreach angle |
+|---|---|---|
+| `"hr"` | ICP target role found (HR Director, Head of People...) | Skills frameworks, L&D programs, employee development |
+| `"operations"` | COO / VP Operations fallback | Operational efficiency, org performance |
+| `"leadership"` | CEO / Founder fallback | Scaling people ops, retention, competitive advantage |
+| `null` | No contact found at any tier | Manual enrichment needed |
 
 ## CSV Column Order
 
-The CSV is written in this exact order (matching the user spec):
+The CSV is written in this exact order:
 
 ```
 business, first, last, email, linkedin, website, phone,
-date, place_of_work, icp_fit_score, icp_fit_reason, source_url
+date, place_of_work, icp_fit_score, icp_fit_reason, source_url, contact_tier
 ```
 
 ## Nullable Fields
@@ -34,16 +46,21 @@ date, place_of_work, icp_fit_score, icp_fit_reason, source_url
 to allow manual enrichment (Apollo, Hunter.io) in a later phase without a
 breaking schema change.
 
+`first`, `last`, `linkedin` are `None` when `contact_finder` found no match
+across all three tiers. The company data is still valid.
+
 ## Validation
 
 Leads are validated through Pydantic on creation. A lead without a `business`
-name is rejected by `lead_extractor` before it reaches the scorer.
-`icp_fit_score` is clamped to 0–10 by the scorer.
+name is rejected before it reaches the scorer. `icp_fit_score` is clamped to
+0–10 by the scorer.
 
 ## Source File
 
 `src/schemas/lead.py`
 
 ## Related
+
 - Output format decision: `adr/ADR-003-csv-output.md`
-- Lead extractor: `src/agents/lead_extractor.py`
+- Contact discovery: `explanation/contact-discovery.md`
+- Contact tier fallback decision: `adr/ADR-006-contact-tier-fallback.md`

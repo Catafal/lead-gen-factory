@@ -11,8 +11,8 @@ returns JSON or `{"found": false}` if no usable lead is on the page.
 All LLM calls go through `src/llm.py` — one async function:
 
 ```python
-async def call_llm(prompt, system, json_mode=False, model=None) -> str
-async def call_llm_json(prompt, system, model=None) -> dict
+async def call_llm(prompt, system, response_format=None, model=None) -> str
+async def call_llm_json(prompt, system, schema=None, model=None) -> dict
 ```
 
 This boundary has two benefits:
@@ -38,26 +38,47 @@ Pages are truncated to 8,000 characters before being sent to the LLM. Most
 company/LinkedIn pages contain the relevant information in the first ~3,000 chars.
 This avoids token limit errors and keeps costs predictable.
 
-## JSON Mode
+## Structured Outputs (json_schema Mode)
 
-Extraction uses `json_mode=True` (`response_format={"type": "json_object"}`).
-This instructs the model to return syntactically valid JSON — it doesn't guarantee
-schema correctness, which is why the result is validated through `Lead(**data)`.
+All JSON calls use `json_schema` structured outputs, not `json_object`. The difference
+matters: `json_object` allows the model to return an array or scalar (which crashes
+`.get()` calls); `json_schema` with `"type": "object"` guarantees a dict at the root.
+
+Each agent defines a `_RESPONSE_SCHEMA` constant and passes it to `call_llm_json`:
+
+```python
+_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "score":  {"type": "integer"},
+        "reason": {"type": "string"},
+    },
+    "required": ["score", "reason"],   # fixed-shape agents always include this
+}
+data = await call_llm_json(prompt=prompt, system=_SYSTEM, schema=_RESPONSE_SCHEMA)
+```
+
+Agents with conditional response shapes (extractors) omit `"required"` to allow
+the `{"found": false}` short-circuit without requiring empty strings for unused fields.
+
+See the full decision record: `adr/ADR-008-structured-outputs.md`.
 
 ## LLM Call Count Per Run
 
 ```
-Stage 1 (ICP parse):        1 call
-Stage 2 (query gen):        1 call
-Stage 4 (snippet filter):   1 call  ← batch design saves ~80 calls
-Stage 6 (extraction):      ~24 calls (one per crawled page)
-Stage 7 (scoring):         ~17 calls (one per extracted lead)
-─────────────────────────────────────
-Total per run:             ~44 calls
+ICP parse:             1 call
+Query generation:      1 call
+Snippet filter:        1 call   ← batch design saves ~80 calls
+Pass 1 extraction:    ~24 calls (one per crawled page)
+Pass 2 contact find:  ~3 calls per company × N companies (3-tier × Tavily snippets)
+ICP scoring:          ~17 calls (one per extracted lead)
+─────────────────────────────────────────────────────────
+Total per run:        ~50–70 calls depending on companies found
 ```
 
 ## Related
 - LLM client code: `src/llm.py`
 - ICP scorer: `explanation/icp-scoring.md`
-- Decision record: `adr/ADR-001-openrouter.md`
+- Provider decision: `adr/ADR-001-openrouter.md`
+- Structured outputs decision: `adr/ADR-008-structured-outputs.md`
 - How to change model: `how-to/change-llm-model.md`

@@ -84,6 +84,27 @@ nodes:
     status: complete
     tags: [adr, deduplication, fuzzy-match]
 
+  - id: adr-005-two-pass-pipeline
+    path: docs/pipeline/adr/ADR-005-two-pass-pipeline.md
+    type: adr
+    phase: pipeline
+    status: complete
+    tags: [adr, architecture, two-pass, pipeline]
+
+  - id: adr-006-contact-tier-fallback
+    path: docs/pipeline/adr/ADR-006-contact-tier-fallback.md
+    type: adr
+    phase: pipeline
+    status: complete
+    tags: [adr, contact, linkedin, fallback, tier]
+
+  - id: adr-007-cross-run-dedup
+    path: docs/pipeline/adr/ADR-007-cross-run-dedup.md
+    type: adr
+    phase: pipeline
+    status: complete
+    tags: [adr, deduplication, seen-tracker, persistence]
+
   # --- Explanations ---
   - id: explanation-pipeline-overview
     path: docs/pipeline/explanation/pipeline-overview.md
@@ -125,7 +146,14 @@ nodes:
     type: explanation
     phase: pipeline
     status: complete
-    tags: [deduplication, fuzzy-match]
+    tags: [deduplication, fuzzy-match, seen-tracker, cross-run]
+
+  - id: explanation-contact-discovery
+    path: docs/pipeline/explanation/contact-discovery.md
+    type: explanation
+    phase: pipeline
+    status: complete
+    tags: [contact, linkedin, snippet, tier, fallback]
 
   # --- Reference ---
   - id: reference-lead-schema
@@ -184,6 +212,13 @@ nodes:
     phase: pipeline
     status: complete
     tags: [llm, openrouter, config]
+
+  - id: howto-reset-seen-companies
+    path: docs/pipeline/how-to/reset-seen-companies.md
+    type: how-to
+    phase: pipeline
+    status: complete
+    tags: [deduplication, seen-tracker, reset, operations]
 
   # --- Tutorials ---
   - id: tutorial-first-run

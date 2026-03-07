@@ -12,6 +12,21 @@ from src.schemas.lead import Lead
 
 logger = logging.getLogger(__name__)
 
+# Structured output schema — mirrors the Lead fields we extract here.
+# strict: False allows returning just {"found": false} without the other fields.
+_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "found":         {"type": "boolean"},
+        "business":      {"type": "string"},
+        "first":         {"type": "string"},
+        "last":          {"type": "string"},
+        "linkedin":      {"type": "string"},
+        "website":       {"type": "string"},
+        "place_of_work": {"type": "string"},
+    },
+}
+
 _SYSTEM = "You are an expert B2B sales researcher. Extract lead information from web pages."
 
 _PROMPT_TEMPLATE = """
@@ -83,7 +98,7 @@ async def extract_lead(page_content: str, url: str, icp: ICPInput) -> Lead | Non
     )
 
     try:
-        data = await call_llm_json(prompt=prompt, system=_SYSTEM)
+        data = await call_llm_json(prompt=prompt, system=_SYSTEM, schema=_RESPONSE_SCHEMA)
     except RuntimeError as exc:
         logger.warning("Lead extraction failed for %s: %s", url, exc)
         return None

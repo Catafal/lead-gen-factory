@@ -16,9 +16,11 @@ Never access `os.environ` directly anywhere else in the codebase.
 |---|---|---|
 | `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter base URL |
 | `DEFAULT_LLM_MODEL` | `google/gemini-2.0-flash-001` | Primary LLM model |
-| `FALLBACK_LLM_MODEL` | `anthropic/claude-3-5-haiku` | Fallback model (not auto-used yet) |
-| `MAX_SEARCH_RESULTS` | `10` | Tavily results per query |
+| `FALLBACK_LLM_MODEL` | `anthropic/claude-3-5-haiku` | Fallback model |
+| `MAX_SEARCH_RESULTS` | `10` | Tavily results per query (Pass 1) |
 | `MAX_CONCURRENT_CRAWLS` | `5` | Parallel crawl4ai sessions |
+| `MAX_CONTACT_SEARCHES` | `3` | Tavily results per company per tier (Pass 2) |
+| `SEEN_COMPANIES_PATH` | `seen_companies.json` | Cross-run dedup file path |
 | `LOG_LEVEL` | `INFO` | Python logging level |
 
 ## .env Setup
@@ -35,11 +37,21 @@ from src.config import settings
 
 settings.tavily_api_key
 settings.default_llm_model
-settings.max_concurrent_crawls
+settings.max_contact_searches
+settings.seen_companies_path
 ```
 
 **Never** use `os.environ.get("TAVILY_API_KEY")` directly.
 
+## Tuning Tips
+
+- **`MAX_CONTACT_SEARCHES`**: lower = fewer Tavily calls in Pass 2 but higher risk of
+  missing a good snippet. 3 is the sweet spot for cost vs. quality.
+- **`SEEN_COMPANIES_PATH`**: set to an absolute path to share one seen-file across
+  multiple ICP runs. Useful when running different ICPs against the same market.
+
 ## Related
+
 - Config source: `src/config.py`
+- Cross-run dedup: `explanation/deduplication.md`
 - First-run tutorial: `tutorials/first-run.md`

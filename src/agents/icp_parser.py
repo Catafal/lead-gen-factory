@@ -11,6 +11,24 @@ from src.schemas.icp import ICPInput
 
 logger = logging.getLogger(__name__)
 
+# Structured output schema — enforces the exact shape we parse into ICPInput.
+_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "target_roles":      {"type": "array",   "items": {"type": "string"}},
+        "company_size_min":  {"type": "integer"},
+        "company_size_max":  {"type": "integer"},
+        "industries":        {"type": "array",   "items": {"type": "string"}},
+        "geographies":       {"type": "array",   "items": {"type": "string"}},
+        "buying_signals":    {"type": "array",   "items": {"type": "string"}},
+        "exclude_keywords":  {"type": "array",   "items": {"type": "string"}},
+        "min_fit_score":     {"type": "integer"},
+    },
+    # required forces the model to always include all fields, not just some of them.
+    "required": ["target_roles", "company_size_min", "company_size_max",
+                 "industries", "geographies", "buying_signals", "exclude_keywords"],
+}
+
 _SYSTEM = "You are an expert sales analyst. Extract structured information from ICP descriptions."
 
 _PROMPT_TEMPLATE = """
@@ -54,7 +72,7 @@ async def parse_icp(raw_text: str) -> ICPInput:
     logger.info("Parsing ICP from text (%d chars)...", len(raw_text))
 
     prompt = _PROMPT_TEMPLATE.format(icp_text=raw_text)
-    data = await call_llm_json(prompt=prompt, system=_SYSTEM)
+    data = await call_llm_json(prompt=prompt, system=_SYSTEM, schema=_RESPONSE_SCHEMA)
 
     # Merge the raw_text back in — agents use it for richer prompts
     data["raw_text"] = raw_text

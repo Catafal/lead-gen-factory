@@ -14,6 +14,15 @@ from src.schemas.icp import ICPInput
 
 logger = logging.getLogger(__name__)
 
+# Structured output schema — a single array of query strings.
+_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "queries": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["queries"],
+}
+
 _SYSTEM = "You are an expert B2B sales researcher who knows how to find companies on the internet."
 
 _PROMPT_TEMPLATE = """
@@ -72,7 +81,7 @@ async def generate_queries(icp: ICPInput) -> list[str]:
         excludes=", ".join(icp.exclude_keywords),
     )
 
-    data = await call_llm_json(prompt=prompt, system=_SYSTEM)
+    data = await call_llm_json(prompt=prompt, system=_SYSTEM, schema=_RESPONSE_SCHEMA)
 
     queries = data.get("queries", [])
     if not queries:
