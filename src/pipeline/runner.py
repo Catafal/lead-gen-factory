@@ -33,6 +33,29 @@ logger = logging.getLogger(__name__)
 # Type alias for the optional progress callback — called with status strings
 ProgressCallback = Callable[[str], None]
 
+# Domains that crawl4ai cannot meaningfully scrape: they require JavaScript execution,
+# authentication, or rate-limit bots instantly. Filtering these before crawling saves
+# concurrency slots and avoids empty-content LLM calls.
+_UNCRAWLABLE_DOMAINS = frozenset([
+    # JS-rendered directories — require JavaScript to render company listings
+    "clutch.co",
+    "sortlist.com",
+    "sortlist.es",
+    "g2.com",
+    "crunchbase.com",
+    "capterra.com",
+    "getapp.com",
+    "trustpilot.com",
+    "hubspot.com/marketplace",
+    # Social / auth-walled — crawl4ai gets login pages or minimal content
+    # LinkedIn company pages are used in Pass 2 (Tavily snippets) — not Pass 1 crawl
+    "linkedin.com",
+    "instagram.com",
+    "facebook.com",
+    "twitter.com",
+    "x.com",
+])
+
 
 async def _pass1_discover_companies(
     icp: ICPInput,
@@ -75,9 +98,15 @@ async def _pass1_discover_companies(
         _p("[Pass 1] No relevant URLs after filtering.")
         return []
 
+    # Drop known JS-heavy or bot-blocked domains before crawling
+    crawlable = [u for u in filtered_urls if not any(d in u for d in _UNCRAWLABLE_DOMAINS)]
+    dropped = len(filtered_urls) - len(crawlable)
+    if dropped:
+        logger.info("[Pass 1] Dropped %d URLs from uncrawlable domains.", dropped)
+
     # Crawl — semaphore-limited parallel fetching
-    _p(f"[Pass 1] Crawling {len(filtered_urls)} URLs...")
-    pages = await crawl_urls(filtered_urls)
+    _p(f"[Pass 1] Crawling {len(crawlable)} URLs...")
+    pages = await crawl_urls(crawlable)
 
     if not pages:
         _p("[Pass 1] No pages crawled successfully.")

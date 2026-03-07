@@ -20,6 +20,7 @@ _RESPONSE_SCHEMA = {
         "relevant_indices": {"type": "array", "items": {"type": "integer"}},
     },
     "required": ["relevant_indices"],
+    "additionalProperties": False,
 }
 
 _SYSTEM = "You are a B2B lead research assistant. Filter web search results for relevance."

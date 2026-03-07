@@ -12,19 +12,21 @@ from src.schemas.lead import Lead
 
 logger = logging.getLogger(__name__)
 
-# Structured output schema — mirrors the Lead fields we extract here.
-# strict: False allows returning just {"found": false} without the other fields.
+# Structured output schema — strict: True compatible.
+# All fields required; optional contact fields are nullable (["type", "null"]).
 _RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
         "found":         {"type": "boolean"},
-        "business":      {"type": "string"},
-        "first":         {"type": "string"},
-        "last":          {"type": "string"},
-        "linkedin":      {"type": "string"},
-        "website":       {"type": "string"},
-        "place_of_work": {"type": "string"},
+        "business":      {"type": ["string", "null"]},
+        "first":         {"type": ["string", "null"]},
+        "last":          {"type": ["string", "null"]},
+        "linkedin":      {"type": ["string", "null"]},
+        "website":       {"type": ["string", "null"]},
+        "place_of_work": {"type": ["string", "null"]},
     },
+    "required": ["found", "business", "first", "last", "linkedin", "website", "place_of_work"],
+    "additionalProperties": False,
 }
 
 _SYSTEM = "You are an expert B2B sales researcher. Extract lead information from web pages."

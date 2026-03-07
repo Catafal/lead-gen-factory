@@ -5,8 +5,10 @@ click==8.1.8          # pin — click 8.3 breaks typer make_metavar()
 # Search
 tavily-python==0.5.0
 
-# Web crawl
+# Web crawl — 3-backend fallback chain (crawl4ai → Scrapling → Firecrawl)
 crawl4ai==0.6.3
+scrapling[fetchers]           # stealth HTTP fallback, no API key needed
+firecrawl-py                  # cloud JS-rendering fallback, needs FIRECRAWL_API_KEY
 
 # LLM (OpenAI-compatible, used with OpenRouter)
 openai==1.68.2

@@ -24,9 +24,11 @@ _RESPONSE_SCHEMA = {
         "exclude_keywords":  {"type": "array",   "items": {"type": "string"}},
         "min_fit_score":     {"type": "integer"},
     },
-    # required forces the model to always include all fields, not just some of them.
+    # strict: True requires every property in "required" and additionalProperties: false.
     "required": ["target_roles", "company_size_min", "company_size_max",
-                 "industries", "geographies", "buying_signals", "exclude_keywords"],
+                 "industries", "geographies", "buying_signals", "exclude_keywords",
+                 "min_fit_score"],
+    "additionalProperties": False,
 }
 
 _SYSTEM = "You are an expert sales analyst. Extract structured information from ICP descriptions."
@@ -49,6 +51,9 @@ with exactly these keys:
 Rules:
 - All list values must be strings.
 - company_size_min and company_size_max must be integers (use 0 and 9999 if not specified).
+- If the text contains a "## FOCUS CONSTRAINT" section, treat it as the highest-priority
+  override for the fields it mentions (e.g. industries, geographies). For fields the
+  FOCUS does not mention, use the values from the rest of the ICP as normal.
 - Return ONLY the JSON object, no extra text.
 
 ICP TEXT:

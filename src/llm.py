@@ -103,14 +103,23 @@ async def call_llm_json(
         RuntimeError: If the response is not valid JSON.
     """
     # Build structured output format.
-    # strict: False — allows the "found: false" pattern (partial response shapes)
-    # without requiring every property to always be present.
+    # strict: True — enforces the schema fully (types, maxLength, required fields).
+    # This is critical: strict: False only hints at the schema, so constraints like
+    # maxLength are ignored and the model can produce invalid JSON (e.g. unterminated
+    # strings from overly long URL values).
+    # All agent schemas must be strict-compatible:
+    #   - Every property listed in "required"
+    #   - Optional fields use {"type": ["T", "null"]} instead of being omitted
+    #   - "additionalProperties": false on every object
     response_format = {
         "type": "json_schema",
         "json_schema": {
             "name": "result",
-            "strict": False,
-            "schema": schema if schema is not None else {"type": "object"},
+            "strict": True,
+            "schema": schema if schema is not None else {
+                "type": "object",
+                "additionalProperties": False,
+            },
         },
     }
 
@@ -124,8 +133,11 @@ async def call_llm_json(
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
-        logger.error("LLM returned invalid JSON: %s", raw[:200])
-        raise RuntimeError(f"LLM returned invalid JSON: {exc}") from exc
+        # Log and return {} — callers treat an empty dict as "not found".
+        # This prevents a single malformed LLM response (e.g. unescaped URLs in
+        # string fields) from crashing the whole pipeline run.
+        logger.warning("LLM returned invalid JSON (skipping): %s | raw=%s", exc, raw[:200])
+        return {}
 
     # Last-resort safety net: some models ignore structured output constraints.
     # If they return a non-dict, log and return {} so callers hit "not found" logic.

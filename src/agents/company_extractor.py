@@ -15,16 +15,20 @@ from src.schemas.icp import ICPInput
 
 logger = logging.getLogger(__name__)
 
-# Structured output schema — mirrors CompanyLead fields plus the found flag.
-# strict: False allows returning just {"found": false} without the other fields.
+# Structured output schema — strict: True compatible.
+# All fields are required; optional ones are nullable (["type", "null"]).
+# This guarantees maxLength on website IS enforced — preventing unterminated JSON
+# strings caused by the LLM appending URL fragments/tracking params to the URL value.
 _RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
         "found":         {"type": "boolean"},
-        "business":      {"type": "string"},
-        "website":       {"type": "string"},
-        "place_of_work": {"type": "string"},
+        "business":      {"type": ["string", "null"]},
+        "website":       {"type": ["string", "null"], "maxLength": 80},
+        "place_of_work": {"type": ["string", "null"]},
     },
+    "required": ["found", "business", "website", "place_of_work"],
+    "additionalProperties": False,
 }
 
 _SYSTEM = "You are a B2B data extraction specialist. Extract structured company information from web page content."
@@ -43,16 +47,23 @@ Web page content:
 {content}
 
 Instructions:
-- Identify ONE company that best matches the ICP (the company the page is about, or the most prominent one).
+- Identify ONE company that best matches the ICP.
+- If the page is about a single company, that company is the target.
+- If the page is a list/article/directory of multiple companies (e.g. "top 10 agencies"),
+  pick the FIRST company in the list that matches the ICP.
 - If no company matching the ICP can be found, return {{"found": false}}.
 - Extract: business name, website URL (if mentioned), city/country.
 - Do NOT extract person names or contacts — company data only.
+- "website" must be the company's ROOT DOMAIN only (e.g. "https://company.com").
+  NEVER use the URL of the page you are currently reading — that is an article/list URL,
+  not the company's website. NEVER include paths, anchors (#), query params (?), or
+  tracking codes. If you do not know the company's own domain, set website to null.
 
 Return JSON:
 {{
   "found": true,
   "business": "Company Name",
-  "website": "https://company.com or null",
+  "website": "https://company.com",
   "place_of_work": "CompanyName, City, Country or null"
 }}
 """
@@ -103,10 +114,15 @@ async def extract_company(
         logger.debug("Company name empty in LLM response for: %s", url)
         return None
 
+    # Sanitize website: LLMs sometimes append breadcrumbs/markdown after the URL.
+    # Take only the first whitespace-delimited token — a clean URL has no spaces.
+    raw_website = data.get("website") or None
+    website = raw_website.split()[0] if raw_website else None
+
     logger.debug("Extracted company '%s' from %s", business, url)
     return CompanyLead(
         business=business,
-        website=data.get("website") or None,
+        website=website,
         place_of_work=data.get("place_of_work") or None,
         source_url=url,
     )

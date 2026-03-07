@@ -20,6 +20,7 @@ Never access `os.environ` directly anywhere else in the codebase.
 | `MAX_SEARCH_RESULTS` | `10` | Tavily results per query (Pass 1) |
 | `MAX_CONCURRENT_CRAWLS` | `5` | Parallel crawl4ai sessions |
 | `MAX_CONTACT_SEARCHES` | `3` | Tavily results per company per tier (Pass 2) |
+| `FIRECRAWL_API_KEY` | `""` | Firecrawl cloud API key — enables 3rd-tier crawl fallback |
 | `SEEN_COMPANIES_PATH` | `seen_companies.json` | Cross-run dedup file path |
 | `LOG_LEVEL` | `INFO` | Python logging level |
 
@@ -49,6 +50,9 @@ settings.seen_companies_path
   missing a good snippet. 3 is the sweet spot for cost vs. quality.
 - **`SEEN_COMPANIES_PATH`**: set to an absolute path to share one seen-file across
   multiple ICP runs. Useful when running different ICPs against the same market.
+- **`FIRECRAWL_API_KEY`**: leave empty to run without Firecrawl (crawl4ai + Scrapling
+  only). Set it when you expect a lot of JS-heavy pages that Scrapling can't render.
+  Each Firecrawl call costs quota — it is only triggered when the two local backends fail.
 
 ## Related
 

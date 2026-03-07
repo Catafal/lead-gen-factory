@@ -1,21 +1,139 @@
-# pipeline/crawler.py — Crawls filtered URLs with crawl4ai (async, rate-limited).
+# pipeline/crawler.py — Crawls URLs with a 3-backend fallback chain.
 #
-# A semaphore limits simultaneous browser sessions to MAX_CONCURRENT_CRAWLS.
-# Failed/empty pages are silently skipped — never crashes the pipeline.
+# Fallback order (tried sequentially per URL, stop on first success):
+#   1. crawl4ai  — fast, local, no API cost. Fails on JS-heavy/bot-protected pages.
+#   2. Scrapling — stealth HTTP client, no API key. Handles pages crawl4ai can't.
+#   3. Firecrawl — cloud API, full JS rendering. Last resort; only used if key is set.
+#
+# Each backend is isolated in its own _try_* function: single responsibility,
+# independent failure handling, easy to add/remove backends without touching the rest.
+# The public crawl_urls() interface is unchanged — callers see no difference.
 
 import asyncio
 import logging
 
 from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
+from firecrawl import FirecrawlApp
+from scrapling.fetchers import AsyncFetcher
 
 from src.config import settings
 
 logger = logging.getLogger(__name__)
 
+# Minimum word count to accept a page as non-empty.
+# Prevents passing navigation-only or error pages to the LLM.
+_MIN_WORD_COUNT = 50
+
+
+# ── Backend 1: crawl4ai ────────────────────────────────────────────────────────
+
+async def _try_crawl4ai(url: str, config: CrawlerRunConfig) -> str | None:
+    """
+    Attempt to fetch a URL with crawl4ai (Playwright-based, local).
+
+    Returns clean markdown string on success, None on failure or empty content.
+    crawl4ai is the preferred backend — fastest and no API quota.
+    """
+    try:
+        async with AsyncWebCrawler() as crawler:
+            result = await crawler.arun(url=url, config=config)
+            if result.success and result.markdown:
+                return result.markdown
+    except Exception as exc:
+        logger.debug("crawl4ai failed for %s: %s", url, exc)
+    return None
+
+
+# ── Backend 2: Scrapling ───────────────────────────────────────────────────────
+
+async def _try_scrapling(url: str) -> str | None:
+    """
+    Attempt to fetch a URL with Scrapling's AsyncFetcher (stealth HTTP).
+
+    Scrapling impersonates a real browser at the HTTP layer — no JavaScript
+    execution, but effective against basic bot detection that blocks crawl4ai.
+    Returns plain text on success, None on failure or empty content.
+    """
+    try:
+        page = await AsyncFetcher.fetch(url, stealthy_headers=True)
+        text = page.get_text(separator="\n", strip=True) if page else None
+        if text and len(text.split()) >= _MIN_WORD_COUNT:
+            return text
+    except Exception as exc:
+        logger.debug("Scrapling failed for %s: %s", url, exc)
+    return None
+
+
+# ── Orchestrator ───────────────────────────────────────────────────────────────
+
+async def _crawl_one(
+    url: str,
+    config: CrawlerRunConfig,
+    semaphore: asyncio.Semaphore,
+) -> dict | None:
+    """
+    Try each crawl backend in order, returning on the first success.
+
+    The semaphore limits total concurrent browser/HTTP sessions across all
+    in-flight calls. Firecrawl is synchronous internally — asyncio.to_thread
+    wraps it to avoid blocking the event loop.
+    """
+    async with semaphore:
+        # Backend 1 — crawl4ai (preferred: local, fast, no quota)
+        content = await _try_crawl4ai(url, config)
+        if content:
+            logger.debug("crawl4ai OK: %s", url)
+            return {"url": url, "content": content}
+
+        # Backend 2 — Scrapling (stealth HTTP, no API key needed)
+        logger.debug("crawl4ai empty, trying Scrapling: %s", url)
+        content = await _try_scrapling(url)
+        if content:
+            logger.info("Scrapling fallback OK: %s", url)
+            return {"url": url, "content": content}
+
+        # Backend 3 — Firecrawl (cloud, JS-capable, API quota)
+        if settings.firecrawl_api_key:
+            logger.debug("Scrapling empty, trying Firecrawl: %s", url)
+            # Firecrawl SDK is synchronous — run in thread to avoid blocking the loop
+            content = await asyncio.to_thread(_try_firecrawl_sync, url)
+            if content:
+                logger.info("Firecrawl fallback OK: %s", url)
+                return {"url": url, "content": content}
+
+        logger.warning("All backends failed for: %s", url)
+        return None
+
+
+def _try_firecrawl_sync(url: str) -> str | None:
+    """
+    Synchronous wrapper for Firecrawl — called via asyncio.to_thread.
+
+    Firecrawl's Python SDK is blocking, so we run it in a thread pool to
+    avoid stalling the async event loop while waiting for the cloud API.
+    """
+    if not settings.firecrawl_api_key:
+        return None
+    try:
+        app = FirecrawlApp(api_key=settings.firecrawl_api_key)
+        result = app.scrape_url(url, params={"formats": ["markdown"]})
+        markdown = result.get("markdown", "") if result else ""
+        if markdown and len(markdown.split()) >= _MIN_WORD_COUNT:
+            return markdown
+    except Exception as exc:
+        logger.debug("Firecrawl failed for %s: %s", url, exc)
+    return None
+
+
+# ── Public API ─────────────────────────────────────────────────────────────────
 
 async def crawl_urls(urls: list[str]) -> list[dict]:
     """
-    Crawl a list of URLs and return their clean markdown content.
+    Crawl a list of URLs and return their clean text content.
+
+    Uses a 3-backend fallback chain per URL: crawl4ai → Scrapling → Firecrawl.
+    All URLs are attempted in parallel (up to max_concurrent_crawls at a time).
+    Failed/empty URLs are silently skipped — never crashes the pipeline.
 
     Args:
         urls: Filtered URLs from snippet_filter (already vetted for relevance).
@@ -28,33 +146,17 @@ async def crawl_urls(urls: list[str]) -> list[dict]:
         return []
 
     semaphore = asyncio.Semaphore(settings.max_concurrent_crawls)
-    results: list[dict] = []
 
-    # crawl4ai config: markdown only, no JS-heavy rendering needed for most pages
+    # crawl4ai config — strip navigation chrome, require meaningful content
     config = CrawlerRunConfig(
-        word_count_threshold=50,       # skip near-empty pages
+        word_count_threshold=_MIN_WORD_COUNT,
         excluded_tags=["nav", "footer", "header", "aside", "script", "style"],
         remove_overlay_elements=True,
     )
 
-    async def _crawl_one(url: str) -> dict | None:
-        """Crawl one URL under the semaphore."""
-        async with semaphore:
-            try:
-                async with AsyncWebCrawler() as crawler:
-                    result = await crawler.arun(url=url, config=config)
-                    if not result.success or not result.markdown:
-                        logger.debug("Empty/failed crawl: %s", url)
-                        return None
-                    return {"url": url, "content": result.markdown}
-            except Exception as exc:
-                logger.warning("Crawl failed for %s: %s", url, exc)
-                return None
-
-    crawl_tasks = [_crawl_one(url) for url in urls]
+    crawl_tasks = [_crawl_one(url, config, semaphore) for url in urls]
     raw_results = await asyncio.gather(*crawl_tasks)
 
-    # Filter out None (failed/empty crawls)
     results = [r for r in raw_results if r is not None]
     logger.info("Crawled %d/%d URLs successfully", len(results), len(urls))
     return results

@@ -33,16 +33,18 @@ logger = logging.getLogger(__name__)
 _OPERATIONS_ROLES = ["COO", "VP Operations", "Chief Operating Officer", "VP People & Operations"]
 _LEADERSHIP_ROLES = ["CEO", "Founder", "Co-founder", "Managing Director", "General Manager"]
 
-# Structured output schema — found flag + person contact fields.
-# strict: False allows returning just {"found": false} when no match is found.
+# Structured output schema — strict: True compatible.
+# All fields required; contact fields are nullable when found: false.
 _RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
         "found":    {"type": "boolean"},
-        "first":    {"type": "string"},
-        "last":     {"type": "string"},
-        "linkedin": {"type": "string"},
+        "first":    {"type": ["string", "null"]},
+        "last":     {"type": ["string", "null"]},
+        "linkedin": {"type": ["string", "null"]},
     },
+    "required": ["found", "first", "last", "linkedin"],
+    "additionalProperties": False,
 }
 
 _SYSTEM = "You are a B2B sales researcher extracting contact information from LinkedIn search snippets."

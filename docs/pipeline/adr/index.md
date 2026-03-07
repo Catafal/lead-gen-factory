@@ -12,7 +12,8 @@ Add a new ADR whenever a decision changes architecture, constraints, or standard
 | [ADR-005](ADR-005-two-pass-pipeline.md) | Two-pass pipeline (company then contact) | Accepted |
 | [ADR-006](ADR-006-contact-tier-fallback.md) | 3-tier contact fallback (hr → ops → CEO) | Accepted |
 | [ADR-007](ADR-007-cross-run-dedup.md) | Cross-run dedup via SeenTracker JSON file | Accepted |
-| [ADR-008](ADR-008-structured-outputs.md) | Structured outputs via json_schema mode | Accepted |
+| [ADR-008](ADR-008-structured-outputs.md) | Structured outputs via json_schema mode (strict: True) | Accepted |
+| [ADR-009](ADR-009-crawler-fallback.md) | 3-backend crawler fallback (crawl4ai → Scrapling → Firecrawl) | Accepted |
 
 ## ADR Template
 Copy `ADR-000-template.md` for new decisions.

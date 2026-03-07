@@ -14,16 +14,24 @@ python -m src.main research [OPTIONS]
 |---|---|---|---|
 | `--icp PATH` | Path | — | Path to ICP markdown file |
 | `--icp-text TEXT` | str | — | Inline ICP description (mutually exclusive with `--icp`) |
+| `--focus TEXT` | str | — | Extra constraint prepended with highest priority (combine with `--icp`) |
 | `--output / -o PATH` | str | `leads_YYYYMMDD.csv` | Output CSV path |
 | `--dry-run` | flag | false | Generate queries only — no search, crawl, or LLM extraction |
 | `--min-score INT` | int | from ICP | Override minimum ICP fit score threshold |
 | `--verbose / -v` | flag | false | Show DEBUG logs |
+
+`--focus` is prepended to the ICP text as a `## FOCUS CONSTRAINT (HIGHEST PRIORITY)` section.
+The LLM treats it as an override for the fields it mentions; unmentioned fields keep their
+ICP values. Use it to narrow a run without rewriting the ICP file.
 
 **Examples:**
 
 ```bash
 # Full run from ICP file
 python -m src.main research --icp icp_examples/skillia_spain.md
+
+# Narrow to marketing agencies without changing the ICP file
+python -m src.main research --icp icp_examples/skillia_spain.md --focus "marketing agencies only"
 
 # Inspect generated queries without making any network calls
 python -m src.main research --icp icp_examples/skillia_spain.md --dry-run
@@ -51,12 +59,16 @@ python -m src.main validate-icp [OPTIONS]
 |---|---|---|---|
 | `--icp PATH` | Path | — | Path to ICP markdown file |
 | `--icp-text TEXT` | str | — | Inline ICP description |
+| `--focus TEXT` | str | — | Extra constraint (same as `research --focus`) |
 | `--verbose / -v` | flag | false | Show DEBUG logs |
 
-**Example:**
+**Examples:**
 
 ```bash
 python -m src.main validate-icp --icp icp_examples/skillia_spain.md
+
+# Preview how the LLM interprets the combined ICP + focus before a real run
+python -m src.main validate-icp --icp icp_examples/skillia_spain.md --focus "fintech companies"
 ```
 
 ## Exit Codes

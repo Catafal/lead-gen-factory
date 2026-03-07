@@ -42,8 +42,23 @@ def _configure_logging(verbose: bool) -> None:
     logging.basicConfig(level=level, format="%(levelname)s | %(name)s | %(message)s")
 
 
-def _read_icp_text(icp: Optional[Path], icp_text: Optional[str]) -> str:
-    """Load ICP from file or inline string. Validates mutual exclusivity."""
+def _read_icp_text(
+    icp: Optional[Path],
+    icp_text: Optional[str],
+    focus: Optional[str] = None,
+) -> str:
+    """
+    Load ICP from file or inline string, optionally combined with a focus constraint.
+
+    The focus text is prepended with a HIGH PRIORITY marker so the LLM treats it
+    as an override — position bias + explicit label both reinforce its weight.
+
+    Args:
+        icp:       Path to a markdown ICP file.
+        icp_text:  Inline ICP string (alternative to file).
+        focus:     Optional free-text constraint that narrows/overrides the ICP.
+                   Stacks on top of either source; takes priority in the LLM prompt.
+    """
     if icp and icp_text:
         console.print("[red]Error: use --icp or --icp-text, not both.[/red]")
         raise typer.Exit(1)
@@ -55,15 +70,31 @@ def _read_icp_text(icp: Optional[Path], icp_text: Optional[str]) -> str:
         if not icp.exists():
             console.print(f"[red]Error: ICP file not found: {icp}[/red]")
             raise typer.Exit(1)
-        return icp.read_text(encoding="utf-8")
+        base = icp.read_text(encoding="utf-8")
+    else:
+        base = icp_text  # type: ignore[assignment]
 
-    return icp_text  # type: ignore[return-value]
+    if focus:
+        # Prepend focus before the base ICP — position + label give it higher LLM weight.
+        # All agents embed raw_text in their prompts, so this flows everywhere automatically.
+        return (
+            f"## FOCUS CONSTRAINT (HIGHEST PRIORITY — overrides ICP below)\n"
+            f"{focus.strip()}\n\n"
+            f"---\n\n"
+            f"{base}"
+        )
+
+    return base
 
 
 @app.command()
 def research(
     icp: Optional[Path] = typer.Option(None, "--icp", help="Path to ICP markdown file"),
     icp_text: Optional[str] = typer.Option(None, "--icp-text", help="Inline ICP description"),
+    focus: Optional[str] = typer.Option(
+        None, "--focus",
+        help="Extra constraint combined with --icp/--icp-text (takes priority). E.g. 'marketing agencies only'.",
+    ),
     output: Optional[str] = typer.Option(None, "--output", "-o", help="Output CSV path"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Generate queries only, no search/crawl"),
     min_score: Optional[int] = typer.Option(None, "--min-score", help="Override min ICP fit score (0-10)"),
@@ -71,7 +102,7 @@ def research(
 ) -> None:
     """Run the full lead research pipeline: ICP → search → extract → score → CSV."""
     _configure_logging(verbose)
-    raw_text = _read_icp_text(icp, icp_text)
+    raw_text = _read_icp_text(icp, icp_text, focus)
     output_path = output or default_output_path()
 
     # Progress callback: print status lines to stderr with rich styling
@@ -116,11 +147,15 @@ def research(
 def validate_icp(
     icp: Optional[Path] = typer.Option(None, "--icp", help="Path to ICP markdown file"),
     icp_text: Optional[str] = typer.Option(None, "--icp-text", help="Inline ICP description"),
+    focus: Optional[str] = typer.Option(
+        None, "--focus",
+        help="Extra constraint combined with --icp/--icp-text (takes priority).",
+    ),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show debug logs"),
 ) -> None:
     """Parse and display an ICP file/text without running the pipeline."""
     _configure_logging(verbose)
-    raw_text = _read_icp_text(icp, icp_text)
+    raw_text = _read_icp_text(icp, icp_text, focus)
 
     from src.agents.icp_parser import parse_icp
 

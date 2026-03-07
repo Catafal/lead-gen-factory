@@ -21,6 +21,7 @@ _RESPONSE_SCHEMA = {
         "queries": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["queries"],
+    "additionalProperties": False,
 }
 
 _SYSTEM = "You are an expert B2B sales researcher who knows how to find companies on the internet."
@@ -39,11 +40,16 @@ Parsed ICP summary:
 - Exclude: {excludes}
 
 Generate 10 diverse search queries focused on COMPANY DISCOVERY across these source types:
-1. Company directories (Crunchbase, LinkedIn company pages, Clutch, G2)
-2. Industry news about companies in the target sectors
-3. Job board searches (companies hiring in ways that signal ICP fit)
-4. Funding/growth news (recently funded or fast-growing companies)
-5. Industry association lists and rankings
+1. Spanish news/industry blogs about companies in the target sectors
+2. Job boards (site:infojobs.net OR site:indeed.es) — companies hiring signals ICP fit
+3. Funding/growth news (recently funded or fast-growing companies in Spain)
+4. Industry association lists and rankings (e.g. site:asociacionmarketing.es)
+5. Company "about" or "team" pages from target sector websites
+
+AVOID these sources — they are JavaScript-rendered and cannot be scraped:
+- clutch.co, g2.com, sortlist.com, crunchbase.com, capterra.com
+- site:linkedin.com/company (LinkedIn company pages return no content when crawled)
+- instagram.com, facebook.com, twitter.com
 
 Rules:
 - Target companies, NOT individuals — no "HR Director name at..." queries

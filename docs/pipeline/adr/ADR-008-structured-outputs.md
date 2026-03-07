@@ -1,4 +1,4 @@
-# ADR-008: Structured Outputs via json_schema Mode
+# ADR-008: Structured Outputs via json_schema Mode (strict: True)
 
 ## Status
 Accepted
@@ -15,103 +15,124 @@ Root cause: `json_object` mode only tells the model "return valid JSON". A JSON
 array (`[...]`) is valid JSON — so the model occasionally returned an array, and
 every agent's `.get("found")` call failed on a list.
 
-A secondary bug appeared after switching models: `ICP parsing failed — 6 validation
-errors`. With `strict: False` and no `required` list in the schema, Gemini 2.0 Flash
+A secondary bug appeared: `ICP parsing failed — 6 validation errors`. The model
 omitted fields it judged optional, returning only partial objects.
+
+A third issue: unterminated JSON when the `website` field contained a long URL with
+anchors/tracking params that exceeded the token budget — the JSON was cut off mid-string.
 
 ## Decision
 
-Switch all LLM JSON calls from `json_object` to `json_schema` structured outputs.
+Switch all LLM JSON calls from `json_object` to `json_schema` mode with `strict: True`.
 
 ```python
 response_format = {
     "type": "json_schema",
     "json_schema": {
         "name": "result",
-        "strict": False,           # allows partial shapes (found: false pattern)
-        "schema": schema or {"type": "object"},
+        "strict": True,
+        "schema": schema if schema is not None else {
+            "type": "object",
+            "additionalProperties": False,
+        },
     },
 }
 ```
 
-Two complementary rules govern the schemas across agents:
+`strict: True` fully enforces the schema — the model **cannot** omit required fields,
+exceed `maxLength`, or return wrong types. This is the only mode that actually
+constrains model output (see OpenRouter docs: strict:False is only a hint).
 
-### Rule 1 — `type: object` prevents array responses
-`json_schema` with `"type": "object"` at the root guarantees the model returns a
-dict, not an array or scalar. This eliminates the `AttributeError` class of bug.
+### Nullable fields pattern for the `found: false` case
 
-### Rule 2 — `required` forces all fields in fixed-shape agents
-Agents that always expect every field (ICP parser, query generator, snippet filter,
-scorer) include a `"required"` array in their schema. This prevents models from
-silently omitting fields under `strict: False`.
+With `strict: True`, every field in `properties` **must** appear in `required`. But
+agents like `company_extractor` legitimately return `{"found": false}` with no other
+data. The solution: keep all fields in `required` but mark optional ones as nullable:
 
-Agents with conditional response shapes (company extractor, lead extractor, contact
-finder) do NOT use `required`, because they legitimately return `{"found": false}`
-with no other fields present.
+```python
+_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "found":    {"type": "boolean"},
+        "business": {"type": ["string", "null"]},   # null when found: false
+        "website":  {"type": ["string", "null"], "maxLength": 80},
+    },
+    "required": ["found", "business", "website"],   # all required, but nullable
+    "additionalProperties": False,                  # required for strict: True
+}
+```
+
+The model returns `null` for unused fields instead of omitting them — strict: True
+compatible, and callers do the `if data.get("business")` null check as before.
+
+`maxLength: 80` on `website` prevents runaway URLs that break JSON encoding.
 
 ## Schema Patterns
 
-### Fixed-shape agents (always need all fields)
+### All agents — strict: True + nullable fields
+```python
+_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "found":    {"type": "boolean"},
+        "first":    {"type": ["string", "null"]},
+        "last":     {"type": ["string", "null"]},
+        "linkedin": {"type": ["string", "null"]},
+    },
+    "required": ["found", "first", "last", "linkedin"],
+    "additionalProperties": False,
+}
+```
+
+### Fixed-shape agents (no optional fields needed)
 ```python
 _RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
         "queries": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["queries"],   # forces field presence even with strict: False
-}
-data = await call_llm_json(prompt=prompt, system=_SYSTEM, schema=_RESPONSE_SCHEMA)
-```
-
-### Conditional-shape agents (found: false pattern)
-```python
-_RESPONSE_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "found":    {"type": "boolean"},
-        "business": {"type": "string"},
-        # ... other optional fields
-    },
-    # NO required — {"found": false} alone is valid
+    "required": ["queries"],
+    "additionalProperties": False,
 }
 ```
 
 ## Affected Files
 
-| File | Schema type |
+| File | Change |
 |---|---|
-| `src/llm.py` | Core change — `json_schema` response_format built here |
-| `src/agents/icp_parser.py` | Fixed-shape + `required` |
-| `src/agents/query_generator.py` | Fixed-shape + `required` |
-| `src/agents/snippet_filter.py` | Fixed-shape + `required` |
-| `src/agents/icp_scorer.py` | Fixed-shape + `required` |
-| `src/agents/company_extractor.py` | Conditional-shape, no `required` |
-| `src/agents/lead_extractor.py` | Conditional-shape, no `required` |
-| `src/agents/contact_finder.py` | Conditional-shape, no `required` |
+| `src/llm.py` | `strict: True`, `additionalProperties: False` in default schema |
+| `src/agents/icp_parser.py` | All fields in `required`, `additionalProperties: False` |
+| `src/agents/query_generator.py` | `additionalProperties: False` |
+| `src/agents/snippet_filter.py` | `additionalProperties: False` |
+| `src/agents/icp_scorer.py` | `additionalProperties: False` |
+| `src/agents/company_extractor.py` | Nullable fields, `maxLength: 80` on website |
+| `src/agents/lead_extractor.py` | All fields nullable, all in `required` |
+| `src/agents/contact_finder.py` | All fields nullable, all in `required` |
 
 ## Alternatives Considered
 
-- **Keep `json_object` + add isinstance check**: Added as last-resort safety net
-  in `call_llm_json`, but not a substitute — arrays still reach agent code in edge
-  cases before the check fires.
-- **`strict: True`**: Would require every property in `required`. Breaks the
-  `found: false` pattern, forcing agents to return empty strings for unused fields.
-  Rejected — adds noise and complicates prompts.
+- **Keep `json_object` + isinstance check**: Added as last-resort in `call_llm_json`,
+  but not a substitute — arrays still reach agent code in edge cases.
+- **`strict: False` with `required`**: Partially fixes field omission but does NOT
+  enforce `maxLength`, types, or other constraints. Only a hint to the model.
+  Rejected — false sense of safety. Strict:True is the only real enforcement.
 - **Pydantic validation after parsing**: Already done for `Lead` and `ICPInput`.
-  Does not prevent the array crash upstream.
+  Does not prevent array crash upstream.
 
 ## Consequences
 
 ### Positive
-- Eliminates the `'list' object has no attribute 'get'` class of crash
+- `strict: True` fully constrains model output — type errors, missing fields,
+  and oversized strings are all prevented at the schema level
+- `maxLength: 80` on `website` prevents JSON truncation from long URLs
 - Each agent explicitly declares its expected response shape — self-documenting
-- The `isinstance(parsed, dict)` safety net in `call_llm_json` remains as last resort
-- 40 tests pass — mocking `call_llm_json` is unaffected by the change
+- `isinstance(parsed, dict)` safety net in `call_llm_json` remains as last resort
+- 40 tests pass — mocking `call_llm_json` is unaffected
 
 ### Negative
-- Each agent now carries a `_RESPONSE_SCHEMA` constant (~10 lines)
-- `strict: False` means the model is not fully constrained — `required` closes
-  the gap for fixed-shape agents but cannot guarantee field values are correct types
+- Each agent carries a `_RESPONSE_SCHEMA` constant (~10–15 lines)
+- `additionalProperties: False` is required on every schema — easy to miss when
+  adding new schemas
 
 ## Related
 - LLM client: `src/llm.py`

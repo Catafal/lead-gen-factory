@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     max_concurrent_crawls: int = 5     # parallel crawl4ai sessions
     max_contact_searches: int = 3      # Tavily results per company in Pass 2 contact search
 
+    # Firecrawl API key — optional, enables the 3rd-tier crawl fallback.
+    # Leave empty to skip Firecrawl and use only crawl4ai + Scrapling.
+    firecrawl_api_key: str = ""
+
     # Cross-run dedup — path to the persistent seen-companies JSON file
     seen_companies_path: str = "seen_companies.json"
 

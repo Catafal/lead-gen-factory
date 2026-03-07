@@ -19,6 +19,7 @@ _RESPONSE_SCHEMA = {
         "reason": {"type": "string"},
     },
     "required": ["score", "reason"],
+    "additionalProperties": False,
 }
 
 _SYSTEM = "You are a B2B sales qualification expert. Score leads against an ICP objectively."

@@ -20,6 +20,8 @@ Goal-based routes. Pick the closest goal and follow the route.
 | Add a new search source | `how-to/add-search-source.md` | `explanation/search-strategy.md` |
 | Change the LLM model | `how-to/change-llm-model.md` | `reference/env-vars.md` |
 | Understand why json_schema over json_object | `adr/ADR-008-structured-outputs.md` | `explanation/llm-extraction.md` |
+| Understand the crawler fallback chain | `adr/ADR-009-crawler-fallback.md` | `src/pipeline/crawler.py` |
+| Narrow a run without changing the ICP file | `reference/cli-commands.md` (`--focus`) | — |
 | See all architectural decisions | `adr/index.md` | — |
 
 ## Most-Linked Docs
