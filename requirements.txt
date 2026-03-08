@@ -10,6 +10,9 @@ crawl4ai==0.6.3
 scrapling[fetchers]           # stealth HTTP fallback, no API key needed
 firecrawl-py                  # cloud JS-rendering fallback, needs FIRECRAWL_API_KEY
 
+# CRM sync — Google Sheets integration
+gspread                       # Google Sheets read/write via OAuth 2.0
+
 # LLM (OpenAI-compatible, used with OpenRouter)
 openai==1.68.2
 

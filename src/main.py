@@ -18,7 +18,10 @@ from typing import Optional
 import typer
 from rich.console import Console
 
+from src.config import settings
+from src.pipeline.crm_sync import CRMSync
 from src.pipeline.runner import run_pipeline
+from src.schemas.lead import Lead
 from src.utils.output import (
     default_output_path,
     display_icp_summary,
@@ -26,6 +29,45 @@ from src.utils.output import (
     display_queries_table,
     write_csv,
 )
+
+def _sync_to_crm(leads: list[Lead], console: Console) -> None:
+    """
+    Push net-new leads to the Google Sheets CRM after a pipeline run.
+
+    Deduplicates against the current sheet state before appending — no duplicate
+    companies (fuzzy match) or contacts (exact LinkedIn URL) are ever written.
+
+    This is a best-effort step: if it fails for any reason (auth, API error,
+    wrong tab name...), we log a warning and continue. The local CSV is already
+    written at this point so no leads are lost.
+    """
+    if not settings.google_sheet_id:
+        return  # CRM sync is opt-in — disabled when GOOGLE_SHEET_ID is not set
+
+    try:
+        crm = CRMSync(
+            sheet_id=settings.google_sheet_id,
+            credentials_path=settings.google_credentials_path,
+            tab_name=settings.google_sheet_tab,
+        )
+        existing_businesses, existing_linkedins = crm.load_existing()
+        new_leads = crm.filter_new_leads(leads, existing_businesses, existing_linkedins)
+
+        if new_leads:
+            crm.append_leads(new_leads)
+            skipped = len(leads) - len(new_leads)
+            console.print(
+                f"[green]CRM: {len(new_leads)} new leads appended"
+                + (f" ({skipped} skipped — already in sheet)" if skipped else "")
+                + "[/green]"
+            )
+        else:
+            console.print("[yellow]CRM: all leads already in sheet — nothing appended.[/yellow]")
+
+    except Exception as exc:
+        # Never crash the pipeline over a CRM sync failure — leads are already saved to CSV
+        console.print(f"[yellow]CRM sync skipped: {exc}[/yellow]")
+
 
 app = typer.Typer(
     name="lead-gen-factory",
@@ -138,6 +180,7 @@ def research(
 
     if leads:
         write_csv(leads, output_path)
+        _sync_to_crm(leads, console)
     else:
         console.print("[yellow]No leads met the score threshold. Try broadening the ICP.[/yellow]")
         raise typer.Exit(1)

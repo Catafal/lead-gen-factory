@@ -184,7 +184,7 @@ async def _pass2_find_contacts(
         _p(f"[Pass 2] {i}/{len(companies)}: {company.business}")
 
         # Find named contact via LinkedIn snippet (no crawl) — 3-tier fallback
-        first, last, linkedin, tier = await find_contact(company, icp)
+        first, last, linkedin, tier, job_position = await find_contact(company, icp)
 
         # Build the Lead — contact fields may be None if not found at any tier
         lead = Lead(
@@ -194,6 +194,7 @@ async def _pass2_find_contacts(
             linkedin=linkedin,
             website=company.website,
             place_of_work=company.place_of_work,
+            job_position=job_position,
             date=today,
             source_url=company.source_url,
             contact_tier=tier,

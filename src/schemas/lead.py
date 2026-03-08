@@ -26,6 +26,9 @@ class Lead(BaseModel):
     place_of_work: str | None = Field(
         default=None, description="Company name + city/country"
     )
+    job_position: str | None = Field(
+        default=None, description="Contact's job title (e.g. HR Director, CEO, COO)"
+    )
 
     # Scoring — filled by icp_scorer agent
     icp_fit_score: int = Field(default=0, ge=0, le=10, description="ICP fit score 0-10")

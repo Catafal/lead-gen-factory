@@ -41,9 +41,10 @@ _RESPONSE_SCHEMA = {
         "found":    {"type": "boolean"},
         "first":    {"type": ["string", "null"]},
         "last":     {"type": ["string", "null"]},
+        "title":    {"type": ["string", "null"]},   # job title e.g. "HR Director", "CEO"
         "linkedin": {"type": ["string", "null"]},
     },
-    "required": ["found", "first", "last", "linkedin"],
+    "required": ["found", "first", "last", "title", "linkedin"],
     "additionalProperties": False,
 }
 
@@ -60,7 +61,7 @@ Search snippets:
 
 Instructions:
 - Find the person who best matches the target roles AND works at "{business}".
-- Extract their first name, last name, and LinkedIn profile URL.
+- Extract their first name, last name, job title, and LinkedIn profile URL.
 - If no matching person is found, return {{"found": false}}.
 - Use only information explicitly present in the snippets — do not invent data.
 
@@ -69,6 +70,7 @@ Return JSON:
   "found": true,
   "first": "Ana",
   "last": "García",
+  "title": "HR Director",
   "linkedin": "https://linkedin.com/in/anagarcia"
 }}
 """
@@ -78,7 +80,7 @@ async def _search_tier(
     company_name: str,
     roles: list[str],
     max_results: int,
-) -> tuple[str | None, str | None, str | None]:
+) -> tuple[str | None, str | None, str | None, str | None]:
     """
     Search LinkedIn snippets for a contact matching any of the given roles at this company.
 
@@ -91,7 +93,7 @@ async def _search_tier(
         max_results:  Max Tavily results to fetch for this tier.
 
     Returns:
-        (first, last, linkedin_url) if found, (None, None, None) if not.
+        (first, last, title, linkedin_url) if found, (None, None, None, None) if not.
     """
     # Build targeted query: site: operator + OR-joined roles + quoted company name
     roles_query = " OR ".join(f'"{r}"' for r in roles[:4])  # cap at 4 to keep query clean
@@ -101,7 +103,7 @@ async def _search_tier(
 
     results = await search_one(query, max_results=max_results)
     if not results:
-        return None, None, None
+        return None, None, None, None
 
     # Format snippets for batch LLM call — all in one request, not per snippet
     snippets_text = "\n\n".join(
@@ -120,15 +122,20 @@ async def _search_tier(
     data = await call_llm_json(prompt=prompt, system=_SYSTEM, schema=_RESPONSE_SCHEMA)
 
     if not data.get("found"):
-        return None, None, None
+        return None, None, None, None
 
-    return data.get("first") or None, data.get("last") or None, data.get("linkedin") or None
+    return (
+        data.get("first") or None,
+        data.get("last") or None,
+        data.get("title") or None,
+        data.get("linkedin") or None,
+    )
 
 
 async def find_contact(
     company: CompanyLead,
     icp: ICPInput,
-) -> tuple[str | None, str | None, str | None, str | None]:
+) -> tuple[str | None, str | None, str | None, str | None, str | None]:
     """
     Find a named contact for a company using LinkedIn snippet search.
 
@@ -144,30 +151,30 @@ async def find_contact(
         icp:     Parsed ICP — Tier 1 roles come from icp.target_roles.
 
     Returns:
-        4-tuple: (first, last, linkedin_url, contact_tier).
+        5-tuple: (first, last, linkedin_url, contact_tier, job_title).
         All None if no contact found across all tiers.
     """
     max_results = settings.max_contact_searches
 
     # Tier 1 — ICP target roles (the ideal champion: HR Director, Head of People...)
-    first, last, linkedin = await _search_tier(company.business, icp.target_roles, max_results)
+    first, last, title, linkedin = await _search_tier(company.business, icp.target_roles, max_results)
     if first or last:
         logger.info("Contact found [hr tier]: %s %s at %s", first, last, company.business)
-        return first, last, linkedin, "hr"
+        return first, last, linkedin, "hr", title
 
     # Tier 2 — Operations (COO often owns HR in a 50-200 person company)
     logger.debug("No HR contact found for '%s', trying operations tier...", company.business)
-    first, last, linkedin = await _search_tier(company.business, _OPERATIONS_ROLES, max_results)
+    first, last, title, linkedin = await _search_tier(company.business, _OPERATIONS_ROLES, max_results)
     if first or last:
         logger.info("Contact found [operations tier]: %s %s at %s", first, last, company.business)
-        return first, last, linkedin, "operations"
+        return first, last, linkedin, "operations", title
 
     # Tier 3 — Leadership (CEO/Founder — final decision maker at this company size)
     logger.debug("No operations contact found for '%s', trying leadership tier...", company.business)
-    first, last, linkedin = await _search_tier(company.business, _LEADERSHIP_ROLES, max_results)
+    first, last, title, linkedin = await _search_tier(company.business, _LEADERSHIP_ROLES, max_results)
     if first or last:
         logger.info("Contact found [leadership tier]: %s %s at %s", first, last, company.business)
-        return first, last, linkedin, "leadership"
+        return first, last, linkedin, "leadership", title
 
     logger.debug("No contact found across all tiers for '%s'", company.business)
-    return None, None, None, None
+    return None, None, None, None, None

@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     # Cross-run dedup — path to the persistent seen-companies JSON file
     seen_companies_path: str = "seen_companies.json"
 
+    # Google Sheets CRM sync — all optional, sync is skipped when sheet_id is empty
+    google_sheet_id: str = ""                           # Sheet ID from the URL (between /d/ and /edit)
+    google_sheet_tab: str = "Sheet1"                    # Tab name at the bottom of the sheet
+    google_credentials_path: str = "client_secret.json" # OAuth 2.0 Desktop App credentials
+
     # Logging
     log_level: str = "INFO"
 

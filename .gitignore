@@ -25,3 +25,6 @@ htmlcov/
 .idea/
 .vscode/
 *.swp
+
+client_secret.jsonauthorized_user.json          # gspread cached OAuth token
+client_secret.json   
