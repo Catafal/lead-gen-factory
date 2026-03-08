@@ -33,8 +33,8 @@ async def search_all(queries: list[str]) -> list[dict]:
             response = await client.search(
                 query=query,
                 max_results=max_results,
-                search_depth="basic",  # basic = faster + cheaper than "advanced"
-                include_raw_content=False,
+                search_depth="basic",        # basic = faster + cheaper than "advanced"
+                include_raw_content=True,    # inline page text — same credit cost, skips crawl
             )
             results = response.get("results", [])
             # Attach the originating query for traceability

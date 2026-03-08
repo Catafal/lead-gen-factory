@@ -9,9 +9,11 @@
 # The public entry point (run_pipeline) wires them together and handles
 # dry-run, progress reporting, and final filtering.
 
+import asyncio
 import logging
 from datetime import date
 from typing import Callable
+from urllib.parse import urlparse
 
 from src.agents.company_extractor import extract_company
 from src.agents.contact_finder import find_contact
@@ -22,7 +24,7 @@ from src.agents.snippet_filter import filter_snippets
 from src.config import settings
 from src.pipeline.crawler import crawl_urls
 from src.pipeline.deduplicator import deduplicate
-from src.pipeline.searcher import search_all
+from src.pipeline.searcher import search_all, search_one
 from src.pipeline.seen_tracker import SeenTracker
 from src.schemas.company import CompanyLead
 from src.schemas.icp import ICPInput
@@ -33,11 +35,15 @@ logger = logging.getLogger(__name__)
 # Type alias for the optional progress callback — called with status strings
 ProgressCallback = Callable[[str], None]
 
-# Domains that crawl4ai cannot meaningfully scrape: they require JavaScript execution,
-# authentication, or rate-limit bots instantly. Filtering these before crawling saves
-# concurrency slots and avoids empty-content LLM calls.
-_UNCRAWLABLE_DOMAINS = frozenset([
-    # JS-rendered directories — require JavaScript to render company listings
+# Minimum words required in Tavily's inline raw_content to treat it as usable.
+# Mirrors the _MIN_WORD_COUNT threshold in crawler.py.
+_MIN_CONTENT_WORDS = 50
+
+# Domains that crawl4ai + Scrapling cannot handle: JS-rendered or auth-walled.
+# Only used as a fallback filter when FIRECRAWL_API_KEY is NOT configured.
+# With Firecrawl available, these are included — Firecrawl can render JS directories.
+_DIRECTORY_DOMAINS = frozenset([
+    # JS-rendered directories — rich company data, require JS to render listings
     "clutch.co",
     "sortlist.com",
     "sortlist.es",
@@ -47,14 +53,52 @@ _UNCRAWLABLE_DOMAINS = frozenset([
     "getapp.com",
     "trustpilot.com",
     "hubspot.com/marketplace",
-    # Social / auth-walled — crawl4ai gets login pages or minimal content
-    # LinkedIn company pages are used in Pass 2 (Tavily snippets) — not Pass 1 crawl
+    # Social / auth-walled — crawl4ai gets login pages or empty content
+    # LinkedIn is accessed in Pass 2 via Tavily snippets, not crawled directly
     "linkedin.com",
     "instagram.com",
     "facebook.com",
     "twitter.com",
     "x.com",
 ])
+
+# Domains to skip when resolving a company's official website from Tavily results.
+# These are news outlets, directories, and social networks — not the company itself.
+_SKIP_DOMAINS_FOR_WEBSITE = (
+    "linkedin", "clutch", "g2.", "crunchbase", "glassdoor",
+    "twitter", "facebook", "instagram", "youtube", "trustpilot",
+    "techcrunch", "eleconomista", "elreferente", "expansion",
+    "forbes", "businessinsider", "reuters", "bloomberg",
+)
+
+
+async def _resolve_website(company_name: str) -> str | None:
+    """
+    Find a company's root domain via Tavily when company_extractor returned website=None.
+
+    This happens when a company is discovered from a news article or blog post that
+    mentions the company but doesn't link to their own site.
+
+    Strategy: one targeted search → scan results → first URL that belongs to the company
+    (not a news site or directory) → strip to root domain using urlparse.
+
+    Args:
+        company_name: The company name to search for.
+
+    Returns:
+        Clean root URL like "https://company.com", or None if nothing plausible found.
+    """
+    results = await search_one(f'"{company_name}" official website')
+    for r in results:
+        url = r.get("url", "")
+        parsed = urlparse(url)
+        # Skip malformed, non-HTTP, or known non-company domains
+        if not parsed.netloc or parsed.scheme not in ("http", "https"):
+            continue
+        if any(skip in parsed.netloc for skip in _SKIP_DOMAINS_FOR_WEBSITE):
+            continue
+        return f"{parsed.scheme}://{parsed.netloc}"
+    return None
 
 
 async def _pass1_discover_companies(
@@ -82,13 +126,24 @@ async def _pass1_discover_companies(
         if on_progress:
             on_progress(msg)
 
-    # Search — all queries fire in parallel
+    # Search — all queries fire in parallel.
+    # include_raw_content=True (set in searcher.py) means Tavily returns page text inline.
     _p(f"[Pass 1] Searching ({len(queries)} queries in parallel)...")
     raw_results = await search_all(queries)
 
     if not raw_results:
         _p("[Pass 1] No search results. Check Tavily API key.")
         return []
+
+    # Build url→content map from Tavily's inline page content.
+    # URLs in this map skip crawl_urls() entirely — no re-fetch needed.
+    tavily_content: dict[str, str] = {
+        r["url"]: r["raw_content"]
+        for r in raw_results
+        if r.get("raw_content") and len(r["raw_content"].split()) >= _MIN_CONTENT_WORDS
+    }
+    if tavily_content:
+        logger.info("[Pass 1] Tavily pre-fetched %d pages (crawl skipped for these).", len(tavily_content))
 
     # Snippet pre-filter — ONE batch LLM call, drops ~70% of noise URLs
     _p(f"[Pass 1] Filtering {len(raw_results)} snippets...")
@@ -98,18 +153,36 @@ async def _pass1_discover_companies(
         _p("[Pass 1] No relevant URLs after filtering.")
         return []
 
-    # Drop known JS-heavy or bot-blocked domains before crawling
-    crawlable = [u for u in filtered_urls if not any(d in u for d in _UNCRAWLABLE_DOMAINS)]
-    dropped = len(filtered_urls) - len(crawlable)
-    if dropped:
-        logger.info("[Pass 1] Dropped %d URLs from uncrawlable domains.", dropped)
+    # Pages where Tavily already has content — use it directly, no crawl needed.
+    tavily_pages = [
+        {"url": u, "content": tavily_content[u]}
+        for u in filtered_urls
+        if u in tavily_content
+    ]
 
-    # Crawl — semaphore-limited parallel fetching
-    _p(f"[Pass 1] Crawling {len(crawlable)} URLs...")
-    pages = await crawl_urls(crawlable)
+    # Remaining URLs need crawling.
+    # With Firecrawl configured: include directory domains (G2, Clutch, etc.) — Firecrawl
+    # can render JS-heavy pages that crawl4ai and Scrapling cannot.
+    # Without Firecrawl: drop those domains as before to avoid wasted crawl attempts.
+    urls_needing_crawl = [u for u in filtered_urls if u not in tavily_content]
+    if settings.firecrawl_api_key:
+        urls_to_crawl = urls_needing_crawl
+    else:
+        urls_to_crawl = [u for u in urls_needing_crawl if not any(d in u for d in _DIRECTORY_DOMAINS)]
+        dropped = len(urls_needing_crawl) - len(urls_to_crawl)
+        if dropped:
+            logger.info("[Pass 1] Dropped %d directory URLs (set FIRECRAWL_API_KEY to unlock).", dropped)
+
+    # Crawl only what Tavily didn't already fetch
+    crawled_pages: list[dict] = []
+    if urls_to_crawl:
+        _p(f"[Pass 1] Crawling {len(urls_to_crawl)} URLs (Tavily provided {len(tavily_pages)} directly)...")
+        crawled_pages = await crawl_urls(urls_to_crawl)
+
+    pages = tavily_pages + crawled_pages
 
     if not pages:
-        _p("[Pass 1] No pages crawled successfully.")
+        _p("[Pass 1] No pages with content (crawl failures + no Tavily content).")
         return []
 
     # Extract company from each page — sequential (LLM rate limit awareness)
@@ -143,6 +216,17 @@ async def _pass1_discover_companies(
     if tracker:
         unique = tracker.filter_new(unique)
         _p(f"[Pass 1] After cross-run dedup: {len(unique)} new companies to process.")
+
+    # Resolve missing websites in parallel — one Tavily call per company without a website.
+    # Runs after all dedup so we only pay the cost for companies that reach Pass 2.
+    missing_website = [c for c in unique if not c.website]
+    if missing_website:
+        _p(f"[Pass 1] Resolving websites for {len(missing_website)} companies...")
+        resolved = await asyncio.gather(*[_resolve_website(c.business) for c in missing_website])
+        for company, website in zip(missing_website, resolved):
+            if website:
+                company.website = website
+                logger.debug("Resolved website for '%s': %s", company.business, website)
 
     _p(f"[Pass 1] Complete: {len(unique)} unique companies.")
     return unique

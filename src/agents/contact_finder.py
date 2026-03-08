@@ -48,22 +48,28 @@ _RESPONSE_SCHEMA = {
     "additionalProperties": False,
 }
 
-_SYSTEM = "You are a B2B sales researcher extracting contact information from LinkedIn search snippets."
+_SYSTEM = (
+    "You are a B2B sales researcher extracting contact information from web search results. "
+    "Sources may include LinkedIn profiles, company team pages, press releases, or conference bios."
+)
 
 _PROMPT_TEMPLATE = """You are looking for a decision-maker at the company "{business}" who matches this role profile.
 
 Target roles: {roles}
 
-Below are LinkedIn search result snippets. Each snippet may contain a name, title, company, and LinkedIn URL.
+Below are web search results. Each result may contain a name, title, company, and LinkedIn URL.
+Sources may be LinkedIn profiles, company /team or /about pages, press releases, or speaker bios.
 
-Search snippets:
+Search results:
 {snippets}
 
 Instructions:
 - Find the person who best matches the target roles AND works at "{business}".
 - Extract their first name, last name, job title, and LinkedIn profile URL.
-- If no matching person is found, return {{"found": false}}.
-- Use only information explicitly present in the snippets — do not invent data.
+- The LinkedIn URL may appear in the result URL itself, in the snippet text, or not at all.
+- If no LinkedIn URL is found but the person is clearly identified, set linkedin to null.
+- If no matching person is found across all results, return {{"found": false}}.
+- Use only information explicitly present in the results — do not invent data.
 
 Return JSON:
 {{
@@ -95,9 +101,11 @@ async def _search_tier(
     Returns:
         (first, last, title, linkedin_url) if found, (None, None, None, None) if not.
     """
-    # Build targeted query: site: operator + OR-joined roles + quoted company name
-    roles_query = " OR ".join(f'"{r}"' for r in roles[:4])  # cap at 4 to keep query clean
-    query = f'site:linkedin.com/in/ ({roles_query}) "{company_name}"'
+    # Open web query: no site: restriction — finds LinkedIn profiles, team pages, press bios.
+    # "linkedin OR team OR about" biases toward people-profile pages without excluding others.
+    # Capping roles at 4 keeps the query clean; OR-joining searches all role variants at once.
+    roles_query = " OR ".join(f'"{r}"' for r in roles[:4])
+    query = f'"{company_name}" ({roles_query}) linkedin OR team OR about'
 
     logger.debug("Tier search query: %s", query)
 

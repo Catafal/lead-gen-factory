@@ -3,17 +3,19 @@
 Permanent log of key decisions made while building the pipeline.
 Add a new ADR whenever a decision changes architecture, constraints, or standards.
 
-| ADR | Decision | Status |
-|---|---|---|
-| [ADR-001](ADR-001-openrouter.md) | Use OpenRouter as LLM provider | Accepted |
-| [ADR-002](ADR-002-markdown-icp.md) | ICP input as free-text markdown | Accepted |
-| [ADR-003](ADR-003-csv-output.md) | CSV as output format (not database) | Accepted |
-| [ADR-004](ADR-004-fuzzy-dedup.md) | Fuzzy string matching for deduplication | Accepted |
-| [ADR-005](ADR-005-two-pass-pipeline.md) | Two-pass pipeline (company then contact) | Accepted |
-| [ADR-006](ADR-006-contact-tier-fallback.md) | 3-tier contact fallback (hr → ops → CEO) | Accepted |
-| [ADR-007](ADR-007-cross-run-dedup.md) | Cross-run dedup via SeenTracker JSON file | Accepted |
-| [ADR-008](ADR-008-structured-outputs.md) | Structured outputs via json_schema mode (strict: True) | Accepted |
-| [ADR-009](ADR-009-crawler-fallback.md) | 3-backend crawler fallback (crawl4ai → Scrapling → Firecrawl) | Accepted |
+| ADR                                         | Decision                                                      | Status   |
+| ------------------------------------------- | ------------------------------------------------------------- | -------- |
+| [ADR-001](ADR-001-openrouter.md)            | Use OpenRouter as LLM provider                                | Accepted |
+| [ADR-002](ADR-002-markdown-icp.md)          | ICP input as free-text markdown                               | Accepted |
+| [ADR-003](ADR-003-csv-output.md)            | CSV as output format (not database)                           | Accepted |
+| [ADR-004](ADR-004-fuzzy-dedup.md)           | Fuzzy string matching for deduplication                       | Accepted |
+| [ADR-005](ADR-005-two-pass-pipeline.md)     | Two-pass pipeline (company then contact)                      | Accepted |
+| [ADR-006](ADR-006-contact-tier-fallback.md) | 3-tier contact fallback (hr → ops → CEO)                      | Accepted |
+| [ADR-007](ADR-007-cross-run-dedup.md)       | Cross-run dedup via SeenTracker JSON file                     | Accepted |
+| [ADR-008](ADR-008-structured-outputs.md)    | Structured outputs via json_schema mode (strict: True)        | Accepted |
+| [ADR-009](ADR-009-crawler-fallback.md)      | 3-backend crawler fallback (crawl4ai → Scrapling → Firecrawl) | Accepted |
+| [ADR-010](ADR-010-google-sheets-crm.md)     | Google Sheets CRM sync via gspread OAuth                      | Accepted |
 
 ## ADR Template
+
 Copy `ADR-000-template.md` for new decisions.
