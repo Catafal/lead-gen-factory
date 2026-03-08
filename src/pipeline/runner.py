@@ -11,6 +11,7 @@
 
 import asyncio
 import logging
+import re  # for LinkedIn employee count regex parsing
 from datetime import date
 from typing import Callable
 from urllib.parse import urlparse
@@ -71,6 +72,110 @@ _SKIP_DOMAINS_FOR_WEBSITE = (
     "forbes", "businessinsider", "reuters", "bloomberg",
 )
 
+# Spanish location keywords — checked case-insensitively against place_of_work.
+# Used by _is_spanish() to identify companies based in Spain.
+# Covers country names, major cities, and the .es ccTLD domain suffix.
+# Employee count buckets used for size gates.
+# LinkedIn uses standardized buckets in their company page snippets.
+# _LARGE_EMPLOYEE_BUCKETS: companies too large for standard Pass 2 (output as Phase 2 stubs).
+# _TOO_SMALL_EMPLOYEE_BUCKETS: definitively micro-companies — drop them entirely.
+_LARGE_EMPLOYEE_BUCKETS = frozenset([
+    "500+",        # from company_extractor LLM (coarse)
+    "501-1000",    # from LinkedIn
+    "1001-5000",   # from LinkedIn
+    "5001-10000",  # from LinkedIn
+    "10001+",      # from LinkedIn
+])
+
+_TOO_SMALL_EMPLOYEE_BUCKETS = frozenset([
+    "1-10",  # LinkedIn's micro-company bucket — definitively below any ICP minimum
+])
+
+_SPAIN_INDICATORS = frozenset([
+    "spain", "españa", "spanish",
+    "barcelona", "madrid", "valencia", "sevilla", "seville",
+    "bilbao", "zaragoza", "málaga", "malaga", "alicante", "murcia",
+    "palma", "vitoria", "valladolid", "córdoba", "cordoba",
+    "vigo", "gijón", "gijon", "granada", "pamplona", "santander",
+    "donostia", "san sebastián", "san sebastian", ".es",
+])
+
+
+def _is_spanish(company: CompanyLead) -> bool:
+    """
+    Return True if the company is in Spain or has no known location.
+
+    This is a hard disqualification gate — only rejects companies where we can
+    positively identify a non-Spanish location in place_of_work or website.
+    When location is unknown (None), we keep the company (benefit of the doubt).
+
+    Args:
+        company: The company to check.
+
+    Returns:
+        True = keep, False = discard (clearly not in Spain).
+    """
+    # .es website domain is a definitive Spanish indicator — accept immediately
+    if company.website and ".es" in company.website.lower():
+        return True
+
+    # No location info → keep (can't disqualify what we don't know)
+    if not company.place_of_work:
+        return True
+
+    loc = company.place_of_work.lower()
+    return any(indicator in loc for indicator in _SPAIN_INDICATORS)
+
+
+def _is_too_small(company: CompanyLead) -> bool:
+    """
+    Return True if the company is definitively below ICP minimum size.
+
+    Conservative: only drops LinkedIn's "1-10" bucket (micro-companies).
+    "11-50" and any unknown size are kept — benefit of the doubt.
+    """
+    return company.estimated_size in _TOO_SMALL_EMPLOYEE_BUCKETS
+
+
+def _is_large_company(company: CompanyLead) -> bool:
+    """
+    Return True if the company is too large for standard Pass 2 contact search.
+
+    These companies still appear in the final CSV output but with blank contact fields,
+    tagged contact_tier="500+" for separate Phase 2 outreach.
+    """
+    return company.estimated_size in _LARGE_EMPLOYEE_BUCKETS
+
+
+async def _get_linkedin_size(company_name: str) -> str | None:
+    """
+    Query LinkedIn company page via Tavily to get a precise employee count bucket.
+
+    LinkedIn uses standardized buckets in their company snippets, e.g.:
+      "4,231 followers · 51–200 employees · Barcelona, Spain"
+    These are more precise than the LLM-estimated "1-50" / "50-200" buckets from
+    company_extractor — specifically resolves the ambiguous "1-50" range.
+
+    We only UPGRADE estimated_size if a LinkedIn value is found; otherwise keep the LLM estimate.
+
+    Args:
+        company_name: The company name to search for.
+
+    Returns:
+        Normalized bucket string like "1-10", "11-50", "51-200", "501-1000", etc.
+        or None if no employee count found in any result snippet.
+    """
+    results = await search_one(f'"{company_name}" site:linkedin.com/company')
+    for r in results:
+        snippet = r.get("snippet", "") or ""
+        # Match LinkedIn patterns: "51-200 employees", "1,001–5,000 employees", "10,001+ employees"
+        match = re.search(r'([\d,]+[–\-][\d,]+|[\d,]+\+)\s+employees?', snippet, re.IGNORECASE)
+        if match:
+            # Normalize: strip commas, standardize en-dash to hyphen
+            raw = match.group(1).replace(",", "").replace("–", "-")
+            return raw
+    return None
+
 
 async def _resolve_website(company_name: str) -> str | None:
     """
@@ -99,6 +204,49 @@ async def _resolve_website(company_name: str) -> str | None:
             continue
         return f"{parsed.scheme}://{parsed.netloc}"
     return None
+
+
+async def _enrich_news(company_name: str) -> str | None:
+    """
+    Fetch a recent news/activity snippet for a company to enrich the ICP scorer.
+
+    Called in parallel for all Pass 1 companies before scoring begins.
+    Results are stored in company.news_context and passed to the scorer as extra context.
+
+    Args:
+        company_name: The company name to search for.
+
+    Returns:
+        Short snippet string (max 300 chars) or None if nothing relevant found.
+    """
+    results = await search_one(
+        f'"{company_name}" (funding OR hiring OR expansion OR "people team" OR "L&D") 2025 OR 2026'
+    )
+    for r in results:
+        snippet = r.get("snippet") or r.get("content", "")
+        # Only use snippets that actually mention the company (avoid false matches)
+        if company_name.lower().split()[0] in snippet.lower():
+            return snippet[:300]
+    return None
+
+
+async def _check_hiring_signal(company_name: str) -> bool:
+    """
+    Check if a company is actively posting HR/People/L&D roles on LinkedIn.
+
+    Only called AFTER score filtering — so we spend credits only on leads that
+    passed the quality bar. The result tags leads as hot prospects for outreach.
+
+    Args:
+        company_name: The company name to search for.
+
+    Returns:
+        True if LinkedIn job results found, False otherwise.
+    """
+    results = await search_one(
+        f'"{company_name}" site:linkedin.com/jobs ("HR" OR "People" OR "Talent" OR "L&D" OR "Learning")'
+    )
+    return bool(results)
 
 
 async def _pass1_discover_companies(
@@ -212,6 +360,36 @@ async def _pass1_discover_companies(
     if removed:
         logger.info("[Pass 1] Dedup: removed %d duplicate companies", removed)
 
+    # Geography gate — discard companies with a known non-Spanish location.
+    # Runs after within-run dedup (no point filtering duplicates we'd discard anyway).
+    # Runs before cross-run dedup (no point recording non-Spanish companies as "seen").
+    before_geo = len(unique)
+    unique = [c for c in unique if _is_spanish(c)]
+    geo_dropped = before_geo - len(unique)
+    if geo_dropped:
+        logger.info("[Pass 1] Geography gate: removed %d non-Spanish companies.", geo_dropped)
+
+    # LinkedIn size enrichment — one Tavily search per company, all in parallel.
+    # LinkedIn's standardized buckets ("1-10", "11-50", ...) are more precise than the LLM's
+    # coarse buckets ("1-50"). We upgrade estimated_size in-place if LinkedIn has better data.
+    # Fires AFTER geography gate — no point paying for companies already discarded.
+    if unique:
+        _p(f"[Pass 1] Checking LinkedIn employee counts for {len(unique)} companies...")
+        linkedin_sizes = await asyncio.gather(*[_get_linkedin_size(c.business) for c in unique])
+        for company, linkedin_size in zip(unique, linkedin_sizes):
+            if linkedin_size:
+                company.estimated_size = linkedin_size
+                logger.debug("LinkedIn size for '%s': %s", company.business, linkedin_size)
+
+    # Size gate — drop confirmed micro-companies (1-10 employees) only.
+    # "11-50" and unknown sizes are kept (benefit of the doubt).
+    # 500+ companies are NOT dropped here — they get Phase 2 stubs in run_pipeline().
+    before_size = len(unique)
+    unique = [c for c in unique if not _is_too_small(c)]
+    size_dropped = before_size - len(unique)
+    if size_dropped:
+        logger.info("[Pass 1] Size gate: removed %d micro-companies (1-10 employees).", size_dropped)
+
     # Cross-run dedup — skip companies already found in previous runs
     if tracker:
         unique = tracker.filter_new(unique)
@@ -284,8 +462,8 @@ async def _pass2_find_contacts(
             contact_tier=tier,
         )
 
-        # Score against ICP
-        score, reason = await score_lead(lead, icp)
+        # Score against ICP — pass company so scorer has enrichment data (size, funding, signals)
+        score, reason = await score_lead(lead, icp, company)
         lead.icp_fit_score = score
         lead.icp_fit_reason = reason
 
@@ -356,24 +534,76 @@ async def run_pipeline(
         _p("No new companies found. All discovered companies were seen in previous runs.")
         return icp, queries, []
 
-    # ── Pass 2: Contact discovery + scoring ───────────────────────────────────
-    raw_leads = await _pass2_find_contacts(companies, icp, on_progress)
+    # ── News enrichment — one Tavily search per company, all in parallel ──────
+    # Adds recent activity context (funding, hiring, growth) to each company
+    # before scoring begins. Stored in company.news_context.
+    _p(f"Enriching {len(companies)} companies with recent news context...")
+    news_results = await asyncio.gather(*[_enrich_news(c.business) for c in companies])
+    for company, news in zip(companies, news_results):
+        if news:
+            company.news_context = news
+            logger.debug("News context for '%s': %s", company.business, news[:80])
 
-    if not raw_leads:
+    # ── 500+ split — large companies bypass Pass 2 entirely ───────────────────
+    # These companies are too large for our standard ICP contact search, but they're
+    # still worth tracking as future Phase 2 prospects. We output them as Lead stubs
+    # with blank contact fields and contact_tier="500+".
+    large_companies = [c for c in companies if _is_large_company(c)]
+    normal_companies = [c for c in companies if not _is_large_company(c)]
+
+    if large_companies:
+        _p(f"{len(large_companies)} large companies (500+) — flagged for Phase 2 outreach (no contact search).")
+
+    # ── Pass 2: Contact discovery + scoring (normal companies only) ───────────
+    raw_leads = await _pass2_find_contacts(normal_companies, icp, on_progress)
+
+    # Build Lead stubs for large companies — company data filled, contacts blank.
+    # contact_tier="500+" is the machine-readable marker for Phase 2 outreach.
+    today = date.today().isoformat()
+    large_leads = [
+        Lead(
+            business=c.business,
+            website=c.website,
+            place_of_work=c.place_of_work,
+            date=today,
+            source_url=c.source_url,
+            contact_tier="500+",
+            icp_fit_score=0,
+            icp_fit_reason="Large company (500+) — Phase 2 outreach",
+        )
+        for c in large_companies
+    ]
+
+    if not raw_leads and not large_leads:
         _p("No leads produced from contact discovery.")
         return icp, queries, []
 
-    # ── Final: Dedup + filter by score ────────────────────────────────────────
+    # ── Final: Dedup + filter by score (normal leads only) ────────────────────
     _p("Deduplicating leads...")
     unique_leads = deduplicate(raw_leads)
-
+    # Score filter applies only to normal leads — large_leads have score=0 by design
     final_leads = [l for l in unique_leads if l.icp_fit_score >= min_score]
 
-    # ── Persist new companies so future runs skip them ────────────────────────
-    tracker.add_and_save([l.business for l in final_leads])
+    # ── Hiring signal — tag hot leads (only qualified normal leads) ───────────
+    # Marks leads where the company is actively posting HR/People/L&D roles.
+    # Large company stubs skip this — they're already flagged for separate outreach.
+    if final_leads:
+        _p(f"Checking hiring signals for {len(final_leads)} qualified leads...")
+        hiring_flags = await asyncio.gather(*[_check_hiring_signal(l.business) for l in final_leads])
+        for lead, is_hiring in zip(final_leads, hiring_flags):
+            lead.hiring_signal = is_hiring
+            if is_hiring:
+                logger.info("Hiring signal: %s is actively posting HR/People roles", lead.business)
 
+    # Combine: qualified normal leads + 500+ Phase 2 stubs
+    all_output_leads = final_leads + large_leads
+
+    # ── Persist ALL to tracker so future runs skip both normal and large companies ─
+    tracker.add_and_save([l.business for l in all_output_leads])
+
+    hiring_count = sum(1 for l in final_leads if l.hiring_signal)
     _p(
-        f"Pipeline complete: {len(final_leads)} leads "
-        f"(score ≥ {min_score}) from {len(unique_leads)} unique."
+        f"Pipeline complete: {len(final_leads)} qualified leads + {len(large_leads)} large (500+), "
+        f"{hiring_count} with active hiring signal."
     )
-    return icp, queries, final_leads
+    return icp, queries, all_output_leads

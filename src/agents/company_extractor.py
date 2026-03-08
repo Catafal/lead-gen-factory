@@ -6,6 +6,10 @@
 # Why separate from lead_extractor? Company-discovery pages (news, directories,
 # funding announcements) contain company info but rarely named HR decision-makers.
 # Trying to extract both in one pass was causing the low contact-rate problem.
+#
+# Enrichment: alongside basic identity (name, website, location), the LLM also
+# extracts estimated_size, funding_stage, and growth_signals from the same page
+# content at zero extra cost. These feed the multi-dimensional ICP scorer.
 
 import logging
 
@@ -16,18 +20,23 @@ from src.schemas.icp import ICPInput
 logger = logging.getLogger(__name__)
 
 # Structured output schema — strict: True compatible.
-# All fields are required; optional ones are nullable (["type", "null"]).
-# This guarantees maxLength on website IS enforced — preventing unterminated JSON
-# strings caused by the LLM appending URL fragments/tracking params to the URL value.
+# All fields required; optional ones use ["string", "null"] for nullable typing.
+# maxLength on website prevents unterminated JSON from LLMs appending URL fragments.
 _RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
-        "found":         {"type": "boolean"},
-        "business":      {"type": ["string", "null"]},
-        "website":       {"type": ["string", "null"], "maxLength": 80},
-        "place_of_work": {"type": ["string", "null"]},
+        "found":          {"type": "boolean"},
+        "business":       {"type": ["string", "null"]},
+        "website":        {"type": ["string", "null"], "maxLength": 80},
+        "place_of_work":  {"type": ["string", "null"]},
+        "estimated_size": {"type": ["string", "null"]},
+        "funding_stage":  {"type": ["string", "null"]},
+        "growth_signals": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["found", "business", "website", "place_of_work"],
+    "required": [
+        "found", "business", "website", "place_of_work",
+        "estimated_size", "funding_stage", "growth_signals",
+    ],
     "additionalProperties": False,
 }
 
@@ -52,19 +61,32 @@ Instructions:
 - If the page is a list/article/directory of multiple companies (e.g. "top 10 agencies"),
   pick the FIRST company in the list that matches the ICP.
 - If no company matching the ICP can be found, return {{"found": false}}.
-- Extract: business name, website URL (if mentioned), city/country.
 - Do NOT extract person names or contacts — company data only.
-- "website" must be the company's ROOT DOMAIN only (e.g. "https://company.com").
-  NEVER use the URL of the page you are currently reading — that is an article/list URL,
-  not the company's website. NEVER include paths, anchors (#), query params (?), or
-  tracking codes. If you do not know the company's own domain, set website to null.
+
+Field rules:
+- "business": the company's official name.
+- "website": the company's ROOT DOMAIN only (e.g. "https://company.com").
+  NEVER use the URL of the page you are reading. NEVER include paths, anchors,
+  query params, or tracking codes. Set null if unknown.
+- "place_of_work": "CompanyName, City, Country" or null if not mentioned.
+- "estimated_size": headcount bucket from the content — "1-50", "50-200", "200-500",
+  or "500+". Set null if not mentioned.
+- "funding_stage": if mentioned — "bootstrapped", "seed", "series-a", "series-b+",
+  or "public". Set null if not mentioned.
+- "growth_signals": list of observable signals of growth or buying intent found in
+  the content. Examples: "hiring HR roles", "raised Series A", "expanding team",
+  "opening new office", "mentioned people challenges", "L&D investment".
+  Return [] if nothing detected.
 
 Return JSON:
 {{
   "found": true,
   "business": "Company Name",
   "website": "https://company.com",
-  "place_of_work": "CompanyName, City, Country or null"
+  "place_of_work": "CompanyName, City, Country",
+  "estimated_size": "50-200",
+  "funding_stage": "series-a",
+  "growth_signals": ["hiring HR roles", "raised Series A"]
 }}
 """
 
@@ -78,6 +100,7 @@ async def extract_company(
     Extract company information from a crawled page.
 
     Pass 1 agent — company data only, no person lookup.
+    Also extracts enrichment signals (size, funding, growth) for the scorer.
 
     Args:
         page_content: Raw text content from the crawled page.
@@ -125,4 +148,7 @@ async def extract_company(
         website=website,
         place_of_work=data.get("place_of_work") or None,
         source_url=url,
+        estimated_size=data.get("estimated_size") or None,
+        funding_stage=data.get("funding_stage") or None,
+        growth_signals=data.get("growth_signals") or [],
     )

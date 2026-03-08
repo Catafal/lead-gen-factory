@@ -109,29 +109,42 @@ async def test_extract_lead_empty_content(sample_icp):
 
 
 # ── ICP Scorer ────────────────────────────────────────────────────────────────
+# score_lead now requires a CompanyLead for enrichment context — reuse sample_company.
+
+# Multi-dimensional mock response: 4 dimension scores + reason.
+# Final score = round(0.40*cf + 0.30*ct + 0.15*dc + 0.15*ist)
+# For 8,8,8,8 → round(0.40*8 + 0.30*8 + 0.15*8 + 0.15*8) = round(8.0) = 8
 
 @pytest.mark.asyncio
-async def test_score_lead_returns_score(sample_lead, sample_icp):
-    mock_response = {"score": 8, "reason": "Strong match on all ICP criteria."}
+async def test_score_lead_returns_score(sample_lead, sample_icp, sample_company):
+    mock_response = {
+        "company_fit": 8, "contact_fit": 8, "data_confidence": 8, "intent_signals": 8,
+        "reason": "Strong match on all ICP criteria.",
+    }
     with patch("src.agents.icp_scorer.call_llm_json", new=AsyncMock(return_value=mock_response)):
-        score, reason = await score_lead(sample_lead, sample_icp)
+        score, reason = await score_lead(sample_lead, sample_icp, sample_company)
     assert score == 8
     assert "match" in reason.lower()
+    # Reason should now include dimensional breakdown
+    assert "company=" in reason
 
 
 @pytest.mark.asyncio
-async def test_score_lead_clamped(sample_lead, sample_icp):
-    # LLM returns out-of-range score — should be clamped
-    mock_response = {"score": 99, "reason": "Perfect."}
+async def test_score_lead_clamped(sample_lead, sample_icp, sample_company):
+    # LLM returns out-of-range scores — each dimension is clamped before weighted sum
+    mock_response = {
+        "company_fit": 99, "contact_fit": 99, "data_confidence": 99, "intent_signals": 99,
+        "reason": "Perfect.",
+    }
     with patch("src.agents.icp_scorer.call_llm_json", new=AsyncMock(return_value=mock_response)):
-        score, _ = await score_lead(sample_lead, sample_icp)
+        score, _ = await score_lead(sample_lead, sample_icp, sample_company)
     assert score == 10
 
 
 @pytest.mark.asyncio
-async def test_score_lead_fails_gracefully(sample_lead, sample_icp):
+async def test_score_lead_fails_gracefully(sample_lead, sample_icp, sample_company):
     with patch("src.agents.icp_scorer.call_llm_json", side_effect=RuntimeError("API down")):
-        score, reason = await score_lead(sample_lead, sample_icp)
+        score, reason = await score_lead(sample_lead, sample_icp, sample_company)
     assert score == 0
     assert reason == "Scoring failed"
 

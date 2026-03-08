@@ -15,6 +15,7 @@ Add a new ADR whenever a decision changes architecture, constraints, or standard
 | [ADR-008](ADR-008-structured-outputs.md)    | Structured outputs via json_schema mode (strict: True)        | Accepted |
 | [ADR-009](ADR-009-crawler-fallback.md)      | 3-backend crawler fallback (crawl4ai → Scrapling → Firecrawl) | Accepted |
 | [ADR-010](ADR-010-google-sheets-crm.md)     | Google Sheets CRM sync via gspread OAuth                      | Accepted |
+| [ADR-011](ADR-011-tavily-inline-content.md) | Tavily inline content + website resolution fallback           | Accepted |
 
 ## ADR Template
 

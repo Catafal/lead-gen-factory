@@ -41,7 +41,15 @@ class Lead(BaseModel):
     # "hr" = ICP target role found | "operations" = COO/VP Ops | "leadership" = CEO/Founder | None = no contact
     contact_tier: str | None = Field(
         default=None,
-        description="Contact tier: 'hr' | 'operations' | 'leadership' | None",
+        description="Contact tier: 'hr' | 'operations' | 'leadership' | '500+' | None",
+    )
+
+    # Hiring signal — True if the company is actively posting HR/People/L&D roles on LinkedIn.
+    # Tagged after scoring (only for leads above the score threshold) to save Tavily credits.
+    # Hot leads for outreach: high score AND hiring_signal=True.
+    hiring_signal: bool = Field(
+        default=False,
+        description="True if company is actively posting HR/People/L&D roles",
     )
 
     # CSV column order for output (must match user spec)
@@ -59,4 +67,5 @@ class Lead(BaseModel):
         "icp_fit_reason",
         "source_url",
         "contact_tier",
+        "hiring_signal",
     ]
