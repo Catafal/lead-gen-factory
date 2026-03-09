@@ -22,6 +22,7 @@ Goal-based routes. Pick the closest goal and follow the route.
 | Understand why json_schema over json_object | `adr/ADR-008-structured-outputs.md` | `explanation/llm-extraction.md` |
 | Understand the crawler fallback chain | `adr/ADR-009-crawler-fallback.md` | `src/pipeline/crawler.py` |
 | Narrow a run without changing the ICP file | `reference/cli-commands.md` (`--focus`) | — |
+| Tune pipeline speed / API rate limits | `reference/env-vars.md` (`MAX_CONCURRENT_EXTRACTIONS`) | `adr/ADR-016-parallel-extraction.md` |
 | See all architectural decisions | `adr/index.md` | — |
 
 ## Most-Linked Docs

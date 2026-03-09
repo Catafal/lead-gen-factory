@@ -105,6 +105,20 @@ nodes:
     status: complete
     tags: [adr, deduplication, seen-tracker, persistence]
 
+  - id: adr-015-pipeline-efficiency-pass
+    path: docs/pipeline/adr/ADR-015-pipeline-efficiency-pass.md
+    type: adr
+    phase: pipeline
+    status: complete
+    tags: [adr, efficiency, quota, dry, dead-code]
+
+  - id: adr-016-parallel-extraction
+    path: docs/pipeline/adr/ADR-016-parallel-extraction.md
+    type: adr
+    phase: pipeline
+    status: complete
+    tags: [adr, performance, async, semaphore, parallelism, pass1, pass2]
+
   # --- Explanations ---
   - id: explanation-pipeline-overview
     path: docs/pipeline/explanation/pipeline-overview.md

@@ -18,14 +18,18 @@ data source for its job:
 | Pass 2 | Find the champion | LinkedIn snippets via Tavily |
 | Pass 3 | Find the email | Apollo.io + Hunter.io (optional) |
 
-## Why Sequential, Not an Agent Loop
+## Why Fixed Stages, Not an Agent Loop
 
 A graph-based agent loop (e.g. LangGraph) re-plans dynamically based on output
 quality. This pipeline runs the same stages every time — which is intentional:
 
 - The goal is **repeatability**, not adaptivity.
-- Sequential stages are easier to debug: one stage fails, you know exactly where.
+- Fixed stages are easier to debug: one stage fails, you know exactly where.
 - Each stage has a defined input/output type — no hidden state.
+
+Within each stage, items (pages, companies) are processed **in parallel** via
+`asyncio.gather` bounded by a shared `asyncio.Semaphore`. The stages themselves
+run sequentially (Pass 1 must complete before Pass 2 starts).
 
 ## Pass 1 — Company Discovery
 
@@ -37,7 +41,8 @@ Find companies that match the ICP. Sources: news, directories, job boards, Crunc
 [3] searcher           list[str] → list[dict] (parallel Tavily search)
 [4] snippet_filter     list[dict] → list[str] (batch LLM filter, drops ~70%)
 [5] crawler            list[str] → list[dict] (semaphore-limited parallel)
-[6] company_extractor  page content → CompanyLead | None (per page)
+[6] company_extractor  page content → CompanyLead | None
+                       ↑ parallel: asyncio.gather, semaphore=MAX_CONCURRENT_EXTRACTIONS
 [7] within-run dedup   list[CompanyLead] → unique companies
 [8] cross-run dedup    SeenTracker.filter_new() → only new companies
 ```
@@ -50,10 +55,13 @@ For each company, find the right person to contact. Source: LinkedIn snippets vi
 **No page crawling** — LinkedIn is auth-walled. Tavily snippets contain the person data directly.
 
 ```
-For each CompanyLead:
-  [9]  contact_finder  → (first, last, linkedin, tier, title) via 3-tier fallback
-  [10] icp_scorer      → (score, reason)
-       merge           → Lead (company + contact + score)
+All CompanyLeads processed concurrently (asyncio.gather, semaphore=MAX_CONCURRENT_EXTRACTIONS):
+  [9]  _process_company:
+         should_multi_thread → single or multi-contact path
+         contact_finder      → (first, last, linkedin, tier, title) via 3-tier fallback
+         icp_scorer          → (score, reason)
+         merge               → list[Lead] (1-3 rows per company)
+  flatten → list[Lead] in original company order
 ```
 
 The 3-tier fallback tries in order:
@@ -128,3 +136,4 @@ llm.py     Single HTTP boundary — mock this and all tests run offline
 - Dedup detail: `explanation/deduplication.md`
 - Two-pass decision: `adr/ADR-005-two-pass-pipeline.md`
 - Email enrichment decision: `adr/ADR-012-email-enrichment.md`
+- Parallel extraction decision: `adr/ADR-016-parallel-extraction.md`

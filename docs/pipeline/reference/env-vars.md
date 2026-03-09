@@ -18,8 +18,9 @@ Never access `os.environ` directly anywhere else in the codebase.
 | `DEFAULT_LLM_MODEL`     | `google/gemini-2.0-flash-001`  | Primary LLM model                                         |
 | `FALLBACK_LLM_MODEL`    | `anthropic/claude-3-5-haiku`   | Fallback model                                            |
 | `MAX_SEARCH_RESULTS`    | `10`                           | Tavily results per query (Pass 1)                         |
-| `MAX_CONCURRENT_CRAWLS` | `5`                            | Parallel crawl4ai sessions                                |
-| `MAX_CONTACT_SEARCHES`  | `3`                            | Tavily results per company per tier (Pass 2)              |
+| `MAX_CONCURRENT_CRAWLS`      | `5`  | Parallel crawl4ai sessions                                            |
+| `MAX_CONTACT_SEARCHES`       | `3`  | Tavily results per company per tier (Pass 2)                          |
+| `MAX_CONCURRENT_EXTRACTIONS` | `5`  | Parallel LLM calls: Pass 1 `extract_company` + Pass 2 per-company block |
 | `FIRECRAWL_API_KEY`     | `""`                           | Firecrawl cloud API key — enables 3rd-tier crawl fallback AND Tavily 432 search fallback |
 | `SEEN_COMPANIES_PATH`   | `seen_companies.json`          | Cross-run dedup file path                                 |
 | `LOG_LEVEL`             | `INFO`                         | Python logging level                                      |
@@ -90,6 +91,12 @@ settings.seen_companies_path
   2. **Search fallback** — triggered automatically when Tavily returns a 432 rate-limit
      error. The same search query is retried against Firecrawl `/v2/search`. Both roles
      share the same key and quota. Leave empty to disable both.
+- **`MAX_CONCURRENT_EXTRACTIONS`**: controls how many companies run in parallel in Pass 1
+  (LLM extraction) and Pass 2 (contact search + scoring). The same semaphore governs
+  both passes because both bottleneck on the OpenRouter LLM endpoint. Default 5 is
+  safe for free-tier OpenRouter (60 RPM). On paid tiers (1000+ RPM) set to `10`–`20`
+  for a further latency reduction. Set to `1` to restore fully sequential behaviour
+  (useful for debugging or when diagnosing rate-limit errors).
 - **`MULTI_THREAD_SCORE_THRESHOLD`**: controls which companies get multi-contact search.
   The LLM rubric scores 5 dimensions (0–10); the average must meet this threshold.
   Default 6.0 fires for funded scale-ups (100+ employees, Series A+).

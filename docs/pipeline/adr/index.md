@@ -20,6 +20,7 @@ Add a new ADR whenever a decision changes architecture, constraints, or standard
 | [ADR-013](ADR-013-multi-contact-discovery.md) | Multi-contact discovery — multiple rows per company         | Accepted |
 | [ADR-014](ADR-014-firecrawl-search-fallback.md) | Firecrawl search as Tavily rate-limit fallback            | Accepted |
 | [ADR-015](ADR-015-pipeline-efficiency-pass.md)  | News enrichment scoped to normal companies + shared email utils | Accepted |
+| [ADR-016](ADR-016-parallel-extraction.md)       | Parallel company extraction (Pass 1) + parallel contact discovery (Pass 2) | Accepted |
 
 ## ADR Template
 

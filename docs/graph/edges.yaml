@@ -103,3 +103,16 @@ edges:
   - from: explanation-contact-discovery
     to: reference-lead-schema
     relation: elaborates
+
+  # ADR-016 — parallel extraction
+  - from: adr-016-parallel-extraction
+    to: explanation-pipeline-overview
+    relation: adr-for
+
+  - from: adr-016-parallel-extraction
+    to: adr-005-two-pass-pipeline
+    relation: depends-on
+
+  - from: adr-016-parallel-extraction
+    to: reference-env-vars
+    relation: elaborates
