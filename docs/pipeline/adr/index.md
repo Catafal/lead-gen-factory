@@ -19,6 +19,7 @@ Add a new ADR whenever a decision changes architecture, constraints, or standard
 | [ADR-012](ADR-012-email-enrichment.md)      | Email enrichment via Apollo (v1 match / v2 search) + Hunter  | Accepted |
 | [ADR-013](ADR-013-multi-contact-discovery.md) | Multi-contact discovery — multiple rows per company         | Accepted |
 | [ADR-014](ADR-014-firecrawl-search-fallback.md) | Firecrawl search as Tavily rate-limit fallback            | Accepted |
+| [ADR-015](ADR-015-pipeline-efficiency-pass.md)  | News enrichment scoped to normal companies + shared email utils | Accepted |
 
 ## ADR Template
 

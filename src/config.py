@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     max_search_results: int = 10       # results per query from Tavily
     max_concurrent_crawls: int = 5     # parallel crawl4ai sessions
     max_contact_searches: int = 3      # Tavily results per company in Pass 2 contact search
+    max_concurrent_extractions: int = 5  # parallel LLM calls: Pass 1 extraction + Pass 2 per-company
 
     # Firecrawl API key — optional, enables the 3rd-tier crawl fallback.
     # Leave empty to skip Firecrawl and use only crawl4ai + Scrapling.

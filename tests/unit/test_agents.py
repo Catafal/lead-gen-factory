@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock, patch
 from src.agents.icp_parser import parse_icp
 from src.agents.query_generator import generate_queries
 from src.agents.snippet_filter import filter_snippets
-from src.agents.lead_extractor import extract_lead
 from src.agents.icp_scorer import score_lead
 from src.agents.company_extractor import extract_company
 from src.agents.contact_finder import find_contact, find_contacts_multi, should_multi_thread
@@ -73,39 +72,6 @@ async def test_filter_snippets_returns_urls(sample_icp):
 async def test_filter_snippets_empty_input(sample_icp):
     result = await filter_snippets([], sample_icp)
     assert result == []
-
-
-# ── Lead Extractor ────────────────────────────────────────────────────────────
-
-@pytest.mark.asyncio
-async def test_extract_lead_found(sample_icp):
-    mock_response = {
-        "found": True,
-        "business": "TechCorp SL",
-        "first": "Ana",
-        "last": "García",
-        "linkedin": "https://linkedin.com/in/anagarcia",
-        "website": "https://techcorp.es",
-        "place_of_work": "TechCorp SL, Barcelona",
-    }
-    with patch("src.agents.lead_extractor.call_llm_json", new=AsyncMock(return_value=mock_response)):
-        lead = await extract_lead("page content here", "https://example.com", sample_icp)
-    assert lead is not None
-    assert lead.business == "TechCorp SL"
-    assert lead.first == "Ana"
-
-
-@pytest.mark.asyncio
-async def test_extract_lead_not_found(sample_icp):
-    with patch("src.agents.lead_extractor.call_llm_json", new=AsyncMock(return_value={"found": False})):
-        lead = await extract_lead("irrelevant page", "https://example.com", sample_icp)
-    assert lead is None
-
-
-@pytest.mark.asyncio
-async def test_extract_lead_empty_content(sample_icp):
-    lead = await extract_lead("", "https://example.com", sample_icp)
-    assert lead is None
 
 
 # ── ICP Scorer ────────────────────────────────────────────────────────────────

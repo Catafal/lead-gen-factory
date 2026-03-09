@@ -335,18 +335,25 @@ async def _pass1_discover_companies(
         _p("[Pass 1] No pages with content (crawl failures + no Tavily content).")
         return []
 
-    # Extract company from each page — sequential (LLM rate limit awareness)
-    _p(f"[Pass 1] Extracting companies from {len(pages)} pages...")
-    companies: list[CompanyLead] = []
+    # Extract company from each page — parallel, semaphore-bounded.
+    # Each page's LLM call is fully independent (no shared state between pages).
+    # The semaphore prevents more concurrent LLM calls than the rate limit allows.
+    _p(f"[Pass 1] Extracting companies from {len(pages)} pages "
+       f"(up to {settings.max_concurrent_extractions} in parallel)...")
+    sem_p1 = asyncio.Semaphore(settings.max_concurrent_extractions)
 
-    for page in pages:
-        company = await extract_company(
-            page_content=page["content"],
-            url=page["url"],
-            icp=icp,
-        )
-        if company:
-            companies.append(company)
+    async def _extract_one(page: dict) -> CompanyLead | None:
+        """Semaphore-guarded wrapper so extract_company calls don't all fire at once."""
+        async with sem_p1:
+            return await extract_company(
+                page_content=page["content"],
+                url=page["url"],
+                icp=icp,
+            )
+
+    # gather preserves input order; filter out None (pages that yielded no company)
+    p1_results = await asyncio.gather(*[_extract_one(p) for p in pages])
+    companies: list[CompanyLead] = [c for c in p1_results if c is not None]
 
     _p(f"[Pass 1] Found {len(companies)} companies before dedup.")
 
@@ -412,6 +419,73 @@ async def _pass1_discover_companies(
     return unique
 
 
+async def _process_company(
+    company: CompanyLead,
+    icp: ICPInput,
+    today: str,
+    sem: asyncio.Semaphore,
+) -> list[Lead]:
+    """
+    Find contact(s) and score all leads for one company.
+
+    Called concurrently across companies via asyncio.gather in _pass2_find_contacts.
+    The semaphore limits how many companies run at once, keeping LLM + Tavily
+    call volume within rate-limit bounds.
+
+    Always returns at least one Lead row (blank contact) so company-level data
+    (score, website, signals) is never silently dropped from the output.
+
+    Args:
+        company: Company discovered in Pass 1.
+        icp:     Parsed ICP for contact targeting and lead scoring.
+        today:   ISO date string injected into each Lead row.
+        sem:     Shared semaphore — all concurrent company tasks share one instance.
+
+    Returns:
+        List of scored Lead objects — 1 row minimum, up to 3 for multi-contact companies.
+    """
+    async with sem:
+        logger.info("[Pass 2] Processing: %s", company.business)
+
+        # Multi-thread decision: LLM rubric decides if this company warrants multiple
+        # contacts (CPO + HR Director, etc.) or just the single best match.
+        multi = await should_multi_thread(company, icp)
+
+        if multi:
+            contacts = await find_contacts_multi(company, icp)
+            logger.info("[multi][%s] → %d contact(s) via multi-thread search.", company.business, len(contacts))
+        else:
+            first, last, linkedin, tier, title = await find_contact(company, icp)
+            contacts = [(first, last, linkedin, tier, title)] if (first or last) else []
+
+        # Always emit at least one row — preserves company data even when no contact was found
+        if not contacts:
+            contacts = [(None, None, None, None, None)]
+
+        rows: list[Lead] = []
+        for first, last, linkedin, tier, title in contacts:
+            lead = Lead(
+                business=company.business,
+                first=first,
+                last=last,
+                linkedin=linkedin,
+                website=company.website,
+                place_of_work=company.place_of_work,
+                job_position=title,
+                date=today,
+                source_url=company.source_url,
+                contact_tier=tier,
+            )
+            # Score against ICP — pass company so scorer has enrichment data (size, funding, signals)
+            score, reason = await score_lead(lead, icp, company)
+            lead.icp_fit_score = score
+            lead.icp_fit_reason = reason
+            rows.append(lead)
+
+        logger.debug("[Pass 2] Done: %s — %d lead(s).", company.business, len(rows))
+        return rows
+
+
 async def _pass2_find_contacts(
     companies: list[CompanyLead],
     icp: ICPInput,
@@ -440,54 +514,20 @@ async def _pass2_find_contacts(
         if on_progress:
             on_progress(msg)
 
-    _p(f"[Pass 2] Finding contacts for {len(companies)} companies...")
+    _p(f"[Pass 2] Finding contacts for {len(companies)} companies "
+       f"(up to {settings.max_concurrent_extractions} in parallel)...")
     today = date.today().isoformat()
-    leads: list[Lead] = []
 
-    for i, company in enumerate(companies, 1):
-        _p(f"[Pass 2] {i}/{len(companies)}: {company.business}")
+    # All company tasks share one semaphore — bounds concurrent LLM + Tavily calls
+    # regardless of how many companies were discovered in Pass 1.
+    sem = asyncio.Semaphore(settings.max_concurrent_extractions)
+    tasks = [_process_company(c, icp, today, sem) for c in companies]
 
-        # ── Multi-thread decision ──────────────────────────────────────────────
-        # Ask the LLM rubric whether this company is likely to have multiple
-        # decision-makers worth contacting (CPO + HR Director, etc.).
-        # Only companies above the score threshold get the multi-contact search.
-        multi = await should_multi_thread(company, icp)
+    # gather preserves input order → final leads list is in the same company order
+    p2_results = await asyncio.gather(*tasks)
 
-        if multi:
-            # Multi-contact: returns up to 3 (first, last, linkedin, tier, title) tuples
-            contacts = await find_contacts_multi(company, icp)
-            logger.info("[multi][%s] → %d contact(s) via multi-thread search.", company.business, len(contacts))
-        else:
-            # Single contact: standard 3-tier fallback
-            first, last, linkedin, tier, title = await find_contact(company, icp)
-            contacts = [(first, last, linkedin, tier, title)] if (first or last) else []
-
-        # Always emit at least one Lead row per company (blank contact if nothing found).
-        # This preserves company-level data (score, website, signals) in the CSV
-        # even when no contact was discovered at any tier.
-        if not contacts:
-            contacts = [(None, None, None, None, None)]
-
-        # Build one Lead per contact — same company data, different person fields.
-        # ICP score is company-level so it repeats across all rows for the same company.
-        for first, last, linkedin, tier, title in contacts:
-            lead = Lead(
-                business=company.business,
-                first=first,
-                last=last,
-                linkedin=linkedin,
-                website=company.website,
-                place_of_work=company.place_of_work,
-                job_position=title,
-                date=today,
-                source_url=company.source_url,
-                contact_tier=tier,
-            )
-            # Score against ICP — pass company so scorer has enrichment data (size, funding, signals)
-            score, reason = await score_lead(lead, icp, company)
-            lead.icp_fit_score = score
-            lead.icp_fit_reason = reason
-            leads.append(lead)
+    # Flatten: each task returns 1-N Lead rows; concat preserves per-company order
+    leads: list[Lead] = [lead for company_leads in p2_results for lead in company_leads]
 
     # Tier breakdown summary — useful for gauging outreach strategy.
     # multi-contact companies contribute multiple rows, all counted by their tier.
@@ -555,25 +595,27 @@ async def run_pipeline(
         _p("No new companies found. All discovered companies were seen in previous runs.")
         return icp, queries, []
 
-    # ── News enrichment — one Tavily search per company, all in parallel ──────
-    # Adds recent activity context (funding, hiring, growth) to each company
-    # before scoring begins. Stored in company.news_context.
-    _p(f"Enriching {len(companies)} companies with recent news context...")
-    news_results = await asyncio.gather(*[_enrich_news(c.business) for c in companies])
-    for company, news in zip(companies, news_results):
-        if news:
-            company.news_context = news
-            logger.debug("News context for '%s': %s", company.business, news[:80])
-
     # ── 500+ split — large companies bypass Pass 2 entirely ───────────────────
-    # These companies are too large for our standard ICP contact search, but they're
-    # still worth tracking as future Phase 2 prospects. We output them as Lead stubs
-    # with blank contact fields and contact_tier="500+".
-    large_companies = [c for c in companies if _is_large_company(c)]
+    # Split BEFORE news enrichment: large companies never reach the ICP scorer,
+    # so fetching news for them would waste Tavily quota with zero benefit.
+    # They are output as Lead stubs with blank contacts, tagged contact_tier="500+".
+    large_companies  = [c for c in companies if _is_large_company(c)]
     normal_companies = [c for c in companies if not _is_large_company(c)]
 
     if large_companies:
         _p(f"{len(large_companies)} large companies (500+) — flagged for Phase 2 outreach (no contact search).")
+
+    # ── News enrichment — one Tavily search per company, all in parallel ──────
+    # Adds recent activity context (funding, hiring, growth signals) to each company
+    # before scoring. Only run for normal companies — large companies skip Pass 2 / scoring
+    # entirely, so enriching them would discard the result immediately after.
+    if normal_companies:
+        _p(f"Enriching {len(normal_companies)} companies with recent news context...")
+        news_results = await asyncio.gather(*[_enrich_news(c.business) for c in normal_companies])
+        for company, news in zip(normal_companies, news_results):
+            if news:
+                company.news_context = news
+                logger.debug("News context for '%s': %.80s", company.business, news)
 
     # ── Pass 2: Contact discovery + scoring (normal companies only) ───────────
     raw_leads = await _pass2_find_contacts(normal_companies, icp, on_progress)

@@ -110,16 +110,30 @@ Both `APOLLO_API_KEY` and `HUNTER_API_KEY` default to empty string.
 If neither is set, the entire Pass 3 is silently skipped.
 `lead.email` stays `null`. The pipeline output is identical to the pre-Pass-3 behaviour.
 
+## Shared Utilities
+
+Both v1 and v2 share two helper functions that live in a single module to avoid
+duplication (see [ADR-015](../adr/ADR-015-pipeline-efficiency-pass.md)):
+
+- **`extract_domain(website)`** — strips a URL to a bare domain (`citibox.com`)
+  for Apollo/Hunter lookups. Handles `None`, `www.` prefix, and malformed URLs.
+- **`try_hunter(lead, client)`** — Hunter.io fallback; requires both a domain
+  and a named contact (`lead.first` + `lead.last`).
+
+Neither enricher defines these functions privately. Both import from the shared module.
+
 ## Source Files
 
 - `src/agents/email_enricher.py` — v1 implementation
 - `src/agents/email_enricher_v2.py` — v2 implementation
+- `src/agents/email_utils.py` — shared `extract_domain` + `try_hunter` utilities
 - `src/config.py` — `apollo_api_key`, `hunter_api_key`, `apollo_enricher_version`
 - `src/pipeline/runner.py` — dispatch logic (`_enrich_v1` vs `_enrich_v2`)
 
 ## Related
 
 - Architecture decision: `adr/ADR-012-email-enrichment.md`
+- Efficiency pass: `adr/ADR-015-pipeline-efficiency-pass.md`
 - Env vars: `reference/env-vars.md`
 - Contact discovery (Pass 2): `explanation/contact-discovery.md`
 - Pipeline overview: `explanation/pipeline-overview.md`

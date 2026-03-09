@@ -32,12 +32,12 @@
 
 import asyncio
 import logging
-from urllib.parse import urlparse
 
 import httpx
 
 from src.config import settings
 from src.schemas.lead import Lead
+from src.agents.email_utils import extract_domain, try_hunter
 
 logger = logging.getLogger(__name__)
 
@@ -46,9 +46,6 @@ _APOLLO_SEARCH_URL = "https://api.apollo.io/v1/mixed_people/search"
 
 # Apollo Bulk Match — reveal full contact details including email (1 credit per person)
 _APOLLO_BULK_MATCH_URL = "https://api.apollo.io/api/v1/people/bulk_match"
-
-# Hunter email-finder — domain + name → inferred work email (fallback, 1 credit)
-_HUNTER_URL = "https://api.hunter.io/v2/email-finder"
 
 # Max concurrent enrichment requests — keeps us within API rate limits
 _MAX_CONCURRENT = 5
@@ -79,26 +76,6 @@ _ICP_TITLES = [
 # Seniority levels to include — broad enough to catch all decision-making roles.
 # "owner" catches founders who don't use standard C-suite titles.
 _ICP_SENIORITIES = ["c_suite", "vp", "director", "manager", "owner"]
-
-
-def _extract_domain(website: str | None) -> str | None:
-    """
-    Strip a full URL down to a bare domain suitable for Apollo/Hunter lookups.
-
-      "https://www.citibox.com/about" → "citibox.com"
-      "http://company.es"             → "company.es"
-
-    Returns None if the URL is missing or malformed.
-    """
-    if not website:
-        return None
-    try:
-        netloc = urlparse(website).netloc
-        if not netloc:
-            return None
-        return netloc.removeprefix("www.")
-    except Exception:
-        return None
 
 
 async def _search_apollo_people(domain: str, client: httpx.AsyncClient) -> dict | None:
@@ -245,52 +222,6 @@ async def _bulk_match_by_id(
         return _empty
 
 
-async def _try_hunter(lead: Lead, client: httpx.AsyncClient) -> str | None:
-    """
-    Fallback: find a work email via Hunter.io when Apollo finds nobody.
-
-    Hunter uses domain + name to infer the email pattern (first.last@, flast@, etc.)
-    and verifies via SMTP. Better EU/Spanish coverage for domain-based guessing.
-
-    Requires a domain — skipped silently if lead has no website.
-    """
-    domain = _extract_domain(lead.website)
-    if not domain:
-        return None
-    # Hunter needs a name to guess the pattern — no name, no point calling
-    if not lead.first or not lead.last:
-        return None
-
-    try:
-        resp = await client.get(
-            _HUNTER_URL,
-            params={
-                "first_name": lead.first,
-                "last_name": lead.last,
-                "domain": domain,
-                "api_key": settings.hunter_api_key,
-            },
-            timeout=10.0,
-        )
-
-        if resp.status_code == 401:
-            logger.warning("Hunter: 401 Unauthorized — check HUNTER_API_KEY.")
-            return None
-
-        if resp.status_code != 200:
-            logger.debug("Hunter: non-200 for %s %s — status %d", lead.first, lead.last, resp.status_code)
-            return None
-
-        email = (resp.json().get("data") or {}).get("email") or None
-        if email:
-            logger.info("Hunter: found email for %s %s (%s)", lead.first, lead.last, lead.business)
-        return email
-
-    except httpx.RequestError as exc:
-        logger.debug("Hunter: request error for %s — %s", lead.business, exc)
-        return None
-
-
 async def _enrich_one(
     lead: Lead,
     client: httpx.AsyncClient,
@@ -310,7 +241,7 @@ async def _enrich_one(
     if lead.email:
         return  # Already enriched — don't overwrite
 
-    domain = _extract_domain(lead.website)
+    domain = extract_domain(lead.website)
 
     async with sem:
         # ── Apollo path (requires a domain and API key) ────────────────────────
@@ -332,7 +263,7 @@ async def _enrich_one(
 
         # ── Hunter fallback ────────────────────────────────────────────────────
         if settings.hunter_api_key:
-            email = await _try_hunter(lead, client)
+            email = await try_hunter(lead, client)
             if email:
                 lead.email = email
 
