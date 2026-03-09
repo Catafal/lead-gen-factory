@@ -13,6 +13,7 @@ import asyncio
 import ipaddress
 import logging
 import socket
+import time
 from urllib.parse import urlparse
 
 from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
@@ -26,6 +27,12 @@ logger = logging.getLogger(__name__)
 # Minimum word count to accept a page as non-empty.
 # Prevents passing navigation-only or error pages to the LLM.
 _MIN_WORD_COUNT = 50
+
+# Retry config for Firecrawl 429 rate-limit responses.
+# Uses time.sleep (not asyncio.sleep) — _try_firecrawl_sync runs in a thread pool.
+# Backoff: 2^1=2s, 2^2=4s, 2^3=8s → max total wait 14s before giving up.
+_FIRECRAWL_MAX_RETRIES = 3
+_FIRECRAWL_BACKOFF_BASE = 2
 
 
 def _is_safe_url(url: str) -> bool:
@@ -139,22 +146,43 @@ async def _crawl_one(
 
 def _try_firecrawl_sync(url: str) -> str | None:
     """
-    Synchronous wrapper for Firecrawl — called via asyncio.to_thread.
+    Synchronous Firecrawl scrape — called via asyncio.to_thread.
 
     Firecrawl's Python SDK is blocking, so we run it in a thread pool to
     avoid stalling the async event loop while waiting for the cloud API.
+
+    Retries up to _FIRECRAWL_MAX_RETRIES times on 429 rate-limit with
+    exponential backoff. Uses time.sleep (not asyncio.sleep) because this
+    executes in a worker thread, not the event loop.
+    Any other exception fails immediately — no point retrying auth or server errors.
     """
     if not settings.firecrawl_api_key:
         return None
-    try:
-        app = FirecrawlApp(api_key=settings.firecrawl_api_key)
-        result = app.scrape_url(url, params={"formats": ["markdown"]})
-        markdown = result.get("markdown", "") if result else ""
-        if markdown and len(markdown.split()) >= _MIN_WORD_COUNT:
-            return markdown
-    except Exception as exc:
-        logger.debug("Firecrawl failed for %s: %s", url, exc)
-    return None
+
+    app = FirecrawlApp(api_key=settings.firecrawl_api_key)
+
+    for attempt in range(1 + _FIRECRAWL_MAX_RETRIES):
+        try:
+            result = app.scrape_url(url, params={"formats": ["markdown"]})
+            markdown = result.get("markdown", "") if result else ""
+            if markdown and len(markdown.split()) >= _MIN_WORD_COUNT:
+                return markdown
+            return None  # empty response — not a rate-limit, no point retrying
+
+        except Exception as exc:
+            # Only retry on 429 — the SDK surfaces it as a string in the exception
+            if "429" in str(exc) and attempt < _FIRECRAWL_MAX_RETRIES:
+                wait = _FIRECRAWL_BACKOFF_BASE ** (attempt + 1)
+                logger.warning(
+                    "[firecrawl-crawl] 429 rate-limit for %s (attempt %d/%d) — retrying in %ds",
+                    url, attempt + 1, _FIRECRAWL_MAX_RETRIES, wait,
+                )
+                time.sleep(wait)
+                continue
+            logger.debug("[firecrawl-crawl] Failed for %s: %s", url, exc)
+            return None
+
+    return None  # exhausted all retries
 
 
 # ── Public API ─────────────────────────────────────────────────────────────────

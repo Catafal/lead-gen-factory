@@ -24,6 +24,11 @@ logger = logging.getLogger(__name__)
 # Firecrawl search endpoint
 _FIRECRAWL_SEARCH_URL = "https://api.firecrawl.dev/v2/search"
 
+# Retry config for Firecrawl 429 rate-limit responses.
+# Backoff: 2^1=2s, 2^2=4s, 2^3=8s → max total wait 14s before giving up.
+_FIRECRAWL_MAX_RETRIES = 3
+_FIRECRAWL_BACKOFF_BASE = 2
+
 
 async def _search_firecrawl(query: str, max_results: int) -> list[dict]:
     """
@@ -32,6 +37,9 @@ async def _search_firecrawl(query: str, max_results: int) -> list[dict]:
     Called only when Tavily returns a 432 rate-limit error and
     FIRECRAWL_API_KEY is configured. Returns results in the same
     normalised shape as Tavily so no caller needs to change.
+
+    Retries up to _FIRECRAWL_MAX_RETRIES times on HTTP 429 with exponential
+    backoff. Any other error (auth, network, server) fails immediately.
 
     Firecrawl response uses `description` for the snippet text.
     We copy it to `content` so the existing r.get('content', ...) chain
@@ -50,35 +58,58 @@ async def _search_firecrawl(query: str, max_results: int) -> list[dict]:
     }
     payload = {"query": query, "limit": max_results}
 
-    try:
-        async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.post(_FIRECRAWL_SEARCH_URL, json=payload, headers=headers)
-            resp.raise_for_status()
-            data = resp.json()
+    for attempt in range(1 + _FIRECRAWL_MAX_RETRIES):
+        try:
+            async with httpx.AsyncClient(timeout=30) as client:
+                resp = await client.post(_FIRECRAWL_SEARCH_URL, json=payload, headers=headers)
+                resp.raise_for_status()
+                data = resp.json()
 
-        raw_results = data.get("data", {}).get("web", [])
+            raw_results = data.get("data", {}).get("web", [])
 
-        # Normalise to Tavily shape: description → content
-        normalized = []
-        for r in raw_results:
-            normalized.append({
-                "url":     r.get("url", ""),
-                "title":   r.get("title", ""),
-                "content": r.get("description", ""),   # Firecrawl calls it 'description'
-                "query":   query,
-            })
+            # Normalise to Tavily shape: description → content
+            normalized = [
+                {
+                    "url":     r.get("url", ""),
+                    "title":   r.get("title", ""),
+                    "content": r.get("description", ""),  # Firecrawl calls it 'description'
+                    "query":   query,
+                }
+                for r in raw_results
+            ]
+            logger.info("[firecrawl-search] '%s' → %d results", query[:60], len(normalized))
+            return normalized
 
-        logger.info("[firecrawl-search] '%s' → %d results", query[:60], len(normalized))
-        return normalized
+        except httpx.HTTPStatusError as exc:
+            # Only retry on 429 — auth/server errors are not transient
+            if exc.response.status_code == 429 and attempt < _FIRECRAWL_MAX_RETRIES:
+                wait = _FIRECRAWL_BACKOFF_BASE ** (attempt + 1)
+                logger.warning(
+                    "[firecrawl-search] 429 rate-limit on '%s' (attempt %d/%d) — retrying in %ds",
+                    query[:60], attempt + 1, _FIRECRAWL_MAX_RETRIES, wait,
+                )
+                await asyncio.sleep(wait)
+                continue
+            logger.warning(
+                "[firecrawl-search] HTTP %d for '%s': %s",
+                exc.response.status_code, query[:60], exc,
+            )
+            return []
 
-    except Exception as exc:
-        logger.warning("[firecrawl-search] Failed for '%s': %s", query[:60], exc)
-        return []
+        except Exception as exc:
+            logger.warning("[firecrawl-search] Failed for '%s': %s", query[:60], exc)
+            return []
+
+    return []  # exhausted all retries
 
 
 def _is_rate_limit(exc: Exception) -> bool:
-    """Return True if the exception looks like a Tavily 432 rate-limit error."""
-    return "432" in str(exc)
+    """Return True if the exception looks like a Tavily or Firecrawl rate-limit error.
+
+    Tavily uses non-standard 432; standard HTTP rate-limit is 429.
+    Both trigger the Firecrawl search fallback in search_all/search_one.
+    """
+    return "432" in str(exc) or "429" in str(exc)
 
 
 async def search_all(queries: list[str]) -> list[dict]:
