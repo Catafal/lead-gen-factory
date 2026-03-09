@@ -14,13 +14,13 @@
 
 import asyncio
 import logging
-import sys
 from pathlib import Path
 from typing import Optional
 
 import typer
 from rich.console import Console
 
+from src.commands.config import config_app
 from src.commands.doctor import doctor
 from src.commands.init import init
 from src.commands.profile import profile_app, resolve_profile
@@ -33,6 +33,7 @@ from src.utils.output import (
     display_icp_summary,
     display_leads_table,
     display_queries_table,
+    print_banner,
     write_csv,
 )
 
@@ -85,6 +86,7 @@ app = typer.Typer(
 app.command("init")(init)
 app.command("doctor")(doctor)
 app.add_typer(profile_app, name="profile")
+app.add_typer(config_app, name="config")
 
 # stderr console for user-facing messages
 console = Console(stderr=True)
@@ -174,8 +176,10 @@ def research(
     def on_progress(msg: str) -> None:
         console.print(f"[dim]→ {msg}[/dim]")
 
-    console.print("\n[bold green]Lead Gen Factory[/bold green]")
-    console.print(f"Mode: {'dry-run' if dry_run else 'full pipeline'}\n")
+    print_banner(
+        mode="dry-run" if dry_run else "full pipeline",
+        model=settings.default_llm_model,
+    )
 
     # If CRM is configured, pre-load its company names so the pipeline skips
     # re-researching companies already in the sheet. Best-effort: if the CRM

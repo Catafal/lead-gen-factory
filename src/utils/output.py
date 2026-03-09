@@ -3,13 +3,14 @@
 # All display functions write to stderr so stdout stays clean.
 # This allows piping or redirecting output without polluting lead data.
 
-import sys
 from datetime import date
 from pathlib import Path
 
 import pandas as pd
 from rich.console import Console
+from rich.panel import Panel
 from rich.table import Table
+from rich.text import Text
 
 from src.schemas.lead import Lead
 
@@ -112,11 +113,35 @@ def display_queries_table(queries: list[str]) -> None:
 
 
 def display_icp_summary(icp) -> None:
-    """Print a brief ICP summary for user confirmation at pipeline start."""
-    console.print("\n[bold blue]ICP Summary[/bold blue]")
-    console.print(f"  Roles:      {', '.join(icp.target_roles)}")
-    console.print(f"  Size:       {icp.company_size_min}–{icp.company_size_max} employees")
-    console.print(f"  Industries: {', '.join(icp.industries)}")
-    console.print(f"  Geography:  {', '.join(icp.geographies)}")
-    console.print(f"  Min score:  {icp.min_fit_score}/10")
-    console.print()
+    """Print a branded ICP summary panel for user confirmation at pipeline start."""
+    # Build a two-column table inside the panel for clean alignment
+    table = Table(box=None, pad_edge=False, show_header=False)
+    table.add_column(style="bold dim", min_width=14)
+    table.add_column()
+
+    table.add_row("Roles", ", ".join(icp.target_roles))
+    table.add_row("Company size", f"{icp.company_size_min}–{icp.company_size_max} employees")
+    table.add_row("Industries", ", ".join(icp.industries))
+    table.add_row("Geography", ", ".join(icp.geographies))
+    table.add_row("Min score", f"[bold]{icp.min_fit_score}[/bold]/10")
+
+    console.print(Panel(table, title="[bold blue]ICP[/bold blue]", border_style="blue", padding=(0, 1)))
+
+
+def print_banner(mode: str, model: str) -> None:
+    """Print the branded LGF header shown at the start of every research run.
+
+    Keeps the logo small so it doesn't dominate the terminal, but gives the
+    user a clear visual anchor that the pipeline is starting.
+    """
+    logo = Text()
+    logo.append("LGF", style="bold green")
+    logo.append(" · Lead Gen Factory", style="dim")
+
+    meta = Text()
+    meta.append(f"mode: {mode}", style="bold" if mode == "full pipeline" else "yellow")
+    meta.append("   model: ", style="dim")
+    meta.append(model, style="cyan")
+
+    content = Text.assemble(logo, "\n", meta)
+    console.print(Panel(content, border_style="green", padding=(0, 2)))
