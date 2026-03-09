@@ -10,7 +10,10 @@
 # The public crawl_urls() interface is unchanged — callers see no difference.
 
 import asyncio
+import ipaddress
 import logging
+import socket
+from urllib.parse import urlparse
 
 from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
 from firecrawl import FirecrawlApp
@@ -23,6 +26,31 @@ logger = logging.getLogger(__name__)
 # Minimum word count to accept a page as non-empty.
 # Prevents passing navigation-only or error pages to the LLM.
 _MIN_WORD_COUNT = 50
+
+
+def _is_safe_url(url: str) -> bool:
+    """Return True only if the URL is safe to fetch (public HTTP/S endpoint).
+
+    Blocks SSRF vectors: private/loopback/link-local IPs, non-http(s) schemes.
+    All Tavily-sourced URLs pass through this before reaching any crawl backend.
+
+    Returns False (reject) on any parse/DNS error — fail-closed is safer here.
+    """
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https"):
+            logger.warning("SSRF guard: rejected non-http scheme in URL: %s", url)
+            return False
+        hostname = parsed.hostname or ""
+        ip = ipaddress.ip_address(socket.gethostbyname(hostname))
+        # Reject loopback (127.x), private (10.x, 192.168.x), link-local (169.254.x), etc.
+        if not ip.is_global or ip.is_loopback or ip.is_link_local or ip.is_private:
+            logger.warning("SSRF guard: rejected internal/private IP %s for URL: %s", ip, url)
+            return False
+        return True
+    except Exception as exc:
+        logger.warning("SSRF guard: rejected unresolvable or malformed URL %s: %s", url, exc)
+        return False
 
 
 # ── Backend 1: crawl4ai ────────────────────────────────────────────────────────
@@ -79,6 +107,10 @@ async def _crawl_one(
     wraps it to avoid blocking the event loop.
     """
     async with semaphore:
+        # SSRF guard — reject internal/private URLs before touching any backend
+        if not _is_safe_url(url):
+            return None
+
         # Backend 1 — crawl4ai (preferred: local, fast, no quota)
         content = await _try_crawl4ai(url, config)
         if content:

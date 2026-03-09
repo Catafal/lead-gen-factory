@@ -8,6 +8,9 @@
 #   lgf profile add <name> --icp <file>   — save/overwrite a profile
 #   lgf profile list                      — show all saved profiles
 #   lgf profile remove <name>             — delete a profile
+#
+# Security: profile names are sanitized via _safe_profile_name() before being
+# used to construct file paths — prevents path traversal (e.g. "../../evil").
 
 import logging
 from pathlib import Path
@@ -21,6 +24,20 @@ _PROFILES_DIR = _LGF_HOME / "profiles"
 
 logger = logging.getLogger(__name__)
 console = Console(stderr=True)
+
+def _safe_profile_name(name: str) -> str:
+    """Sanitize a user-supplied profile name to a bare filename.
+
+    Path(name).name strips any directory prefix (e.g. '../../evil' → 'evil'),
+    then we reject edge cases like empty strings or lone dots.
+    This ensures the constructed path always stays inside _PROFILES_DIR.
+    """
+    safe = Path(name).name  # drops any ../ or absolute path prefix
+    if not safe or safe in (".", ".."):
+        raise ValueError(f"Invalid profile name: {name!r}")
+    logger.debug("Profile name sanitized: %r → %r", name, safe)
+    return safe
+
 
 # Typer sub-app — registered in main.py as `app.add_typer(profile_app, name="profile")`
 profile_app = typer.Typer(
@@ -36,6 +53,12 @@ def profile_add(
     icp: Path = typer.Option(..., "--icp", help="Path to the ICP markdown file to save"),
 ) -> None:
     """Save an ICP file as a named profile for reuse."""
+    try:
+        name = _safe_profile_name(name)
+    except ValueError as exc:
+        console.print(f"[red]Error: {exc}[/red]")
+        raise typer.Exit(1)
+
     if not icp.exists():
         console.print(f"[red]ICP file not found: {icp}[/red]")
         raise typer.Exit(1)
@@ -81,6 +104,12 @@ def profile_remove(
     name: str = typer.Argument(..., help="Profile name to delete"),
 ) -> None:
     """Delete a saved ICP profile."""
+    try:
+        name = _safe_profile_name(name)
+    except ValueError as exc:
+        console.print(f"[red]Error: {exc}[/red]")
+        raise typer.Exit(1)
+
     path = _PROFILES_DIR / f"{name}.md"
 
     if not path.exists():
@@ -98,6 +127,12 @@ def resolve_profile(name: str) -> str:
     Called by `lgf research --profile <name>` in main.py to resolve
     a saved profile into the raw ICP text string the pipeline expects.
     """
+    try:
+        name = _safe_profile_name(name)
+    except ValueError as exc:
+        console.print(f"[red]Error: {exc}[/red]")
+        raise typer.Exit(1)
+
     path = _PROFILES_DIR / f"{name}.md"
     if not path.exists():
         console.print(f"[red]Profile '{name}' not found. Run `lgf profile list` to see available profiles.[/red]")

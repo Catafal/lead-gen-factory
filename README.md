@@ -11,6 +11,9 @@ Lead Gen Factory
 </pre>
 
 <p align="center">
+  <a href="https://github.com/Catafal/lead-gen-factory/actions/workflows/ci.yml">
+    <img src="https://github.com/Catafal/lead-gen-factory/actions/workflows/ci.yml/badge.svg" alt="CI">
+  </a>
   <a href="https://github.com/Catafal/lead-gen-factory">
     <img src="https://img.shields.io/badge/python-3.12-blue.svg" alt="Python Version">
   </a>

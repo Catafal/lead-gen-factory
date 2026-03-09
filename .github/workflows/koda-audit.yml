@@ -1,0 +1,24 @@
+name: Koda Audit (Weekly Deep Scan)
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'   # every Monday at 03:00 UTC
+  workflow_dispatch:        # allow manual trigger from GitHub UI
+
+permissions:
+  security-events: write
+
+jobs:
+  audit:
+    name: Koda AI Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Catafal/koda@v1
+        with:
+          scan_mode: audit
+          args: "--min-severity medium --new-only"
+          openrouter_api_key: ${{ secrets.OPENROUTER_API_KEY }}
+          upload_sarif: "true"

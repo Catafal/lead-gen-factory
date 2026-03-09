@@ -1,0 +1,12 @@
+{
+  "suppressions": [
+    {
+      "id": "gitleaks-58b75607",
+      "reason": "accepted-risk",
+      "note": "OAuth credentials file is gitignored and never committed \u2014 required locally for Google Sheets CRM sync only",
+      "added_by": "67582323+Catafal@users.noreply.github.com",
+      "added_date": "2026-03-09",
+      "expires": null
+    }
+  ]
+}

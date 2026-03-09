@@ -26,5 +26,9 @@ htmlcov/
 .vscode/
 *.swp
 
-client_secret.jsonauthorized_user.json          # gspread cached OAuth token
-client_secret.json   
+# Google Sheets OAuth credentials — never commit these
+client_secret.json
+authorized_user.json
+
+# Cross-run dedup file — contains real company names from your pipeline runs
+seen_companies.json

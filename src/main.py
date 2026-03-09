@@ -125,7 +125,14 @@ def _read_icp_text(
         if not icp.exists():
             console.print(f"[red]Error: ICP file not found: {icp}[/red]")
             raise typer.Exit(1)
-        base = icp.read_text(encoding="utf-8")
+        # resolve() follows symlinks and normalises the path; is_file() rejects
+        # special files (devices, sockets) that could be misused via --icp.
+        resolved = icp.resolve()
+        if not resolved.is_file():
+            console.print(f"[red]Error: not a regular file: {icp}[/red]")
+            raise typer.Exit(1)
+        logger.debug("ICP file resolved: %s", resolved)
+        base = resolved.read_text(encoding="utf-8")
     else:
         base = icp_text  # type: ignore[assignment]
 

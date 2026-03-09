@@ -15,6 +15,7 @@
 #   - If ~/.lgf/.env doesn't exist, `set` creates it. `show` still works (reads defaults).
 
 import logging
+import re
 from pathlib import Path
 
 import typer
@@ -29,6 +30,10 @@ _GLOBAL_ENV = _LGF_HOME / ".env"
 
 logger = logging.getLogger(__name__)
 console = Console(stderr=True)
+
+# Valid env-var key pattern: uppercase letters, digits, underscores (standard convention).
+# Rejects anything that could break the KEY=VALUE format or inject extra lines.
+_KEY_PATTERN = re.compile(r'^[A-Z][A-Z0-9_]*$')
 
 config_app = typer.Typer(
     name="config",
@@ -60,10 +65,23 @@ def config_set(
       lgf config set MAX_SEARCH_RESULTS 15
     """
     key = key.upper().strip()
-    value = value.strip()
+    # Do NOT strip value — leading/trailing spaces may be intentional in some keys.
+    # We only validate for characters that would break the .env file format.
 
     if not key:
         console.print("[red]Error: key cannot be empty.[/red]")
+        raise typer.Exit(1)
+
+    # Reject keys that don't match env-var convention — prevents KEY=VAL\nEVIL=x injection.
+    if not _KEY_PATTERN.match(key):
+        console.print(f"[red]Invalid key '{key}': must be uppercase letters, digits, underscores (e.g. DEFAULT_LLM_MODEL).[/red]")
+        logger.warning("config set: rejected invalid key %r", key)
+        raise typer.Exit(1)
+
+    # Reject newlines in value — they would inject extra lines into ~/.lgf/.env.
+    if '\n' in value or '\r' in value:
+        console.print("[red]Invalid value: cannot contain newline characters.[/red]")
+        logger.warning("config set: rejected value with newlines for key %r", key)
         raise typer.Exit(1)
 
     _write_env_key(key, value)
