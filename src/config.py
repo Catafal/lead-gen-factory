@@ -30,6 +30,16 @@ class Settings(BaseSettings):
     # Cross-run dedup — path to the persistent seen-companies JSON file
     seen_companies_path: str = "seen_companies.json"
 
+    # Email enrichment — both optional; enrichment is skipped when empty
+    # Apollo.io: must be a MASTER API key (Settings > Integrations > Apollo API)
+    apollo_api_key: str = ""
+    # Hunter.io: standard API key from dashboard.hunter.io
+    hunter_api_key: str = ""
+    # Enricher version: "v1" = match by name (fast), "v2" = search by role (smarter)
+    # v2 finds the RIGHT champion via Apollo Search instead of relying on Tavily's name.
+    # Set APOLLO_ENRICHER_VERSION=v2 in .env to activate.
+    apollo_enricher_version: str = "v1"
+
     # Google Sheets CRM sync — all optional, sync is skipped when sheet_id is empty
     google_sheet_id: str = ""                           # Sheet ID from the URL (between /d/ and /edit)
     google_sheet_tab: str = "Sheet1"                    # Tab name at the bottom of the sheet

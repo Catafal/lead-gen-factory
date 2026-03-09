@@ -254,8 +254,9 @@ async def test_find_contact_falls_back_to_operations(sample_company, sample_icp)
     ]
     mock_coo_llm = {"found": True, "first": "Jordi", "last": "Puig", "title": "COO", "linkedin": "https://linkedin.com/in/jordicoo"}
 
-    # search_one: return [] for tier 1, then return snippets for tier 2
-    search_results = [[], mock_coo_snippets, []]  # tier1=empty, tier2=hit
+    # Tier 1 (hr) now fires 3 parallel cluster searches → 3 empty results needed.
+    # Tier 2 (operations) fires 1 search → returns the COO snippet.
+    search_results = [[], [], [], mock_coo_snippets]  # tier1×3=empty, tier2=hit
     with patch("src.agents.contact_finder.search_one", new=AsyncMock(side_effect=search_results)):
         with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value=mock_coo_llm)):
             first, last, linkedin, tier, title = await find_contact(sample_company, sample_icp)
@@ -278,7 +279,8 @@ async def test_find_contact_falls_back_to_leadership(sample_company, sample_icp)
     ]
     mock_ceo_llm = {"found": True, "first": "Maria", "last": "Soler", "title": "CEO", "linkedin": "https://linkedin.com/in/mariaceo"}
 
-    search_results = [[], [], mock_ceo_snippets]  # tier1=empty, tier2=empty, tier3=hit
+    # Tier 1 fires 3 cluster searches, tier 2 fires 1, tier 3 fires 1 → 5 total.
+    search_results = [[], [], [], [], mock_ceo_snippets]  # tier1×3=empty, tier2=empty, tier3=hit
     with patch("src.agents.contact_finder.search_one", new=AsyncMock(side_effect=search_results)):
         with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value=mock_ceo_llm)):
             first, last, linkedin, tier, title = await find_contact(sample_company, sample_icp)

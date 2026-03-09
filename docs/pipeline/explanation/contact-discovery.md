@@ -15,13 +15,27 @@ But Tavily's search index stores a snippet of each profile that looks like:
 Everything we need (first name, last name, title, URL) is in the snippet.
 We never load the profile page itself.
 
-Query pattern used:
+## Tier 1 — HR Broad Search (3 Parallel Queries)
+
+HR/People roles have fragmented naming conventions. A single query like
+`"HR Director" "CompanyName"` misses companies where the same role is called
+"Head of People", "Chief People Officer", or "Responsable de Personas".
+
+The fix: Tier 1 fires **3 parallel Tavily searches**, one per naming cluster:
+
+| Cluster | Example titles |
+|---------|---------------|
+| People / Culture | Head of People, Chief People Officer, CPO, People Director |
+| HR / Human Resources | HR Director, Human Resources Director, HR Manager |
+| Talent / L&D / Spanish | Talent Director, Head of Talent, Director de Recursos Humanos, Responsable de Personas |
+
+Query pattern per cluster:
 ```
-site:linkedin.com/in/ ("HR Director" OR "Head of People") "CompanyName"
+"CompanyName" ("Head of People" OR "CPO" OR ...) linkedin.com/in
 ```
 
-Tavily returns up to 3 snippets for this query. One LLM call reads all 3
-and extracts the best match.
+The three result sets are deduplicated by URL and fed into a **single LLM call**.
+This triples coverage while using only one LLM call per company.
 
 ## The 3-Tier Fallback
 
@@ -31,22 +45,24 @@ three tiers in order, stopping as soon as a match is found.
 
 ### Tier 1 — HR / People (`contact_tier = "hr"`)
 
-Roles from `icp.target_roles` (the ICP defines what "champion" means).
-Examples: HR Director, Head of People, L&D Manager, People Operations.
+Roles: all HR and People naming conventions (EN + ES). See cluster table above.
+ICP roles from `icp.target_roles` are merged into Cluster A (deduped, capped at 4).
 
 This is the highest-value contact: feels the pain daily, drives adoption, champions
 the tool internally.
 
 ### Tier 2 — Operations (`contact_tier = "operations"`)
 
-Roles: COO, VP Operations, Chief Operating Officer, VP People & Operations.
+Roles: COO, VP Operations, Chief Operating Officer, VP People & Operations,
+Director de Operaciones.
 
 At 50-200 employees, the COO often owns the HR function. They care about operational
 efficiency and org-level performance — a different angle than HR but still valid.
 
 ### Tier 3 — Leadership (`contact_tier = "leadership"`)
 
-Roles: CEO, Founder, Co-founder, Managing Director, General Manager.
+Roles: CEO, Founder, Co-founder, Managing Director, General Manager,
+Director General, Cofundador/a.
 
 At this company size, the CEO is involved in any meaningful tooling purchase.
 Outreach needs a different pitch ("scale your people ops") vs HR or COO.
@@ -54,7 +70,24 @@ Outreach needs a different pitch ("scale your people ops") vs HR or COO.
 ### No Contact Found (`contact_tier = null`)
 
 All three tiers returned no results. The lead still ships (company data is valid)
-but `first`, `last`, `linkedin` are empty. Manual enrichment is needed.
+but `first`, `last`, `linkedin` are empty. Pass 3 email enrichment (v2) can
+still find a contact via Apollo domain search.
+
+## LLM Prompt Design
+
+The contact extraction prompt uses XML structure with few-shot examples **before**
+the data (avoids the "lost in the middle" problem where LLMs underweight middle-context):
+
+```
+<rules>                    ← seniority priority, LinkedIn URL rules
+<examples>                 ← 3 real-world positive + 1 negative example
+<search_results>           ← actual Tavily snippets
+```
+
+Key rules baked into the prompt:
+- **Seniority priority**: Chief/CPO > Director/Head > Manager/Coordinator
+- **LinkedIn URL reconstruction**: handles 4 cases (full URL, path only, handle, partial)
+- **No guessing**: if not explicitly stated, return `found: false`
 
 ## Why the Tier Is Stored in the CSV
 
@@ -67,18 +100,22 @@ Same product. Completely different message.
 
 ## Cost Profile
 
-- Best case (HR found on Tier 1): 1 Tavily call + 1 LLM call per company
-- Worst case (all tiers tried): 3 Tavily calls + 3 LLM calls per company
-- Typical: ~1.5 calls per company (most companies hit Tier 1 or 2)
+- Best case (HR found on Tier 1): **3 Tavily calls + 1 LLM call** per company
+- Worst case (all tiers tried): **5 Tavily calls + 3 LLM calls** per company
+- Typical: ~3.5 calls/company (most hit Tier 1 or 2)
+
+The 3-call Tier 1 cost is the deliberate trade-off for much higher HR champion
+coverage — observed improvement: from ~50% to ~90%+ contact rate on tested companies.
 
 ## Source Files
 
-- `src/agents/contact_finder.py` — the agent
-- `src/pipeline/searcher.py` — `search_one()` used per tier
+- `src/agents/contact_finder.py` — the agent (`_search_hr_broad`, `_search_tier`, `find_contact`)
+- `src/pipeline/searcher.py` — `search_one()` used per cluster/tier
 - `src/schemas/lead.py` — `contact_tier` field
 
 ## Related
 
 - Decision record: `adr/ADR-006-contact-tier-fallback.md`
+- Email enrichment (Pass 3): `explanation/email-enrichment.md`
 - Lead schema reference: `reference/lead-schema.md`
 - Pipeline overview: `explanation/pipeline-overview.md`

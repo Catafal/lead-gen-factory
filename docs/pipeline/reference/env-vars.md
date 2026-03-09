@@ -24,6 +24,30 @@ Never access `os.environ` directly anywhere else in the codebase.
 | `SEEN_COMPANIES_PATH`   | `seen_companies.json`          | Cross-run dedup file path                                 |
 | `LOG_LEVEL`             | `INFO`                         | Python logging level                                      |
 
+## Email Enrichment (Optional)
+
+All three variables default to empty / `"v1"`. Enrichment is silently skipped when no API key is set.
+
+| Variable                   | Default | Description                                                                                  |
+| -------------------------- | ------- | -------------------------------------------------------------------------------------------- |
+| `APOLLO_API_KEY`           | `""`    | Apollo.io **master** API key (Settings → Integrations → Apollo API → toggle master key)     |
+| `HUNTER_API_KEY`           | `""`    | Hunter.io API key (dashboard.hunter.io)                                                      |
+| `APOLLO_ENRICHER_VERSION`  | `"v1"`  | `"v1"` = match by name (fast); `"v2"` = search by role then enrich by ID (higher quality)  |
+
+**v1 vs v2:**
+- `v1` — calls Apollo `/people/match` with the name Pass 2 found. Fast, 1 API call.
+  Falls back to Hunter if Apollo misses.
+- `v2` — searches Apollo for the best HR/People title at the company domain (free), then
+  enriches by Apollo person ID (1 credit). Finds the right champion regardless of who
+  Tavily surfaced. Falls back to Hunter if Apollo has no coverage for the domain.
+
+**Apollo key type:** must be a **master key**. Regular scoped keys return 401 on
+`/people/match` and `/mixed_people/search`. Toggle "Set as master key" in Apollo settings.
+
+**GDPR note:** Spain is EU territory. `reveal_personal_emails=true` is blocked for GDPR
+contacts — but this does not affect work emails (`name@company.com`), which are returned
+from Apollo's professional database without that flag.
+
 ## Google Sheets CRM Sync (Optional)
 
 All three variables must be set to enable CRM sync. If `GOOGLE_SHEET_ID` is empty, the sync step is silently skipped — the CSV is still written normally.

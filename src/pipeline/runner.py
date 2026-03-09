@@ -18,6 +18,8 @@ from urllib.parse import urlparse
 
 from src.agents.company_extractor import extract_company
 from src.agents.contact_finder import find_contact
+from src.agents.email_enricher import enrich_emails as _enrich_v1
+from src.agents.email_enricher_v2 import enrich_emails as _enrich_v2
 from src.agents.icp_parser import parse_icp
 from src.agents.icp_scorer import score_lead
 from src.agents.query_generator import generate_queries
@@ -594,6 +596,19 @@ async def run_pipeline(
             lead.hiring_signal = is_hiring
             if is_hiring:
                 logger.info("Hiring signal: %s is actively posting HR/People roles", lead.business)
+
+    # ── Email enrichment — Apollo (primary) → Hunter (fallback) ──────────────
+    # Best-effort: fills lead.email for named contacts only.
+    # Large company stubs (500+) have no contact, so they're skipped automatically.
+    # No-op if neither APOLLO_API_KEY nor HUNTER_API_KEY is configured.
+    if final_leads:
+        # v2 = search-first (finds the RIGHT champion via Apollo Search)
+        # v1 = match by name (fast, uses whoever Tavily found in Pass 2)
+        enrich_fn = _enrich_v2 if settings.apollo_enricher_version == "v2" else _enrich_v1
+        _p(f"Enriching emails (Apollo / Hunter, enricher={settings.apollo_enricher_version})...")
+        await enrich_fn(final_leads)
+        enriched_count = sum(1 for l in final_leads if l.email)
+        _p(f"Email enrichment: {enriched_count}/{len(final_leads)} emails found.")
 
     # Combine: qualified normal leads + 500+ Phase 2 stubs
     all_output_leads = final_leads + large_leads
