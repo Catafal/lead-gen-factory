@@ -548,15 +548,19 @@ async def run_pipeline(
     min_score_override: int | None = None,
     dry_run: bool = False,
     on_progress: ProgressCallback | None = None,
+    pre_seed_companies: list[str] | None = None,
 ) -> tuple[ICPInput, list[str], list[Lead]]:
     """
     Run the full two-pass lead research pipeline.
 
     Args:
-        icp_text:           Raw ICP text (from file or --icp-text flag).
-        min_score_override: Override the min_fit_score from the ICP (optional).
-        dry_run:            If True, stop after query generation (no network calls).
-        on_progress:        Optional callback for progress status messages.
+        icp_text:             Raw ICP text (from file or --icp-text flag).
+        min_score_override:   Override the min_fit_score from the ICP (optional).
+        dry_run:              If True, stop after query generation (no network calls).
+        on_progress:          Optional callback for progress status messages.
+        pre_seed_companies:   Company names to treat as already-seen before Pass 1.
+                              Used to pre-seed the SeenTracker with CRM companies so
+                              the pipeline skips re-researching them entirely.
 
     Returns:
         Tuple of:
@@ -587,6 +591,12 @@ async def run_pipeline(
     tracker = SeenTracker(settings.seen_companies_path)
     if tracker.count:
         _p(f"Cross-run dedup: {tracker.count} companies seen in previous runs.")
+
+    # Seed tracker with CRM companies so Pass 1 filter_new() skips them.
+    # Not persisted to seen_companies.json — the CRM is their canonical store.
+    if pre_seed_companies:
+        tracker.seed(pre_seed_companies)
+        _p(f"CRM pre-filter: {len(pre_seed_companies)} companies from Google Sheets will be skipped.")
 
     # ── Pass 1: Company discovery (filters out previously seen companies) ─────
     companies = await _pass1_discover_companies(icp, queries, on_progress, tracker)

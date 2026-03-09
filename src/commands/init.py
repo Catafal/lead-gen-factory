@@ -104,6 +104,12 @@ def init() -> None:
         # Only write non-default value — keeps the file minimal
         lines.append(f"APOLLO_ENRICHER_VERSION={apollo_version}")
 
+    # Write all three Google Sheets vars together (or none if sheet_id was blank)
+    if sheet_id:
+        lines.append(f"GOOGLE_SHEET_ID={sheet_id}")
+        lines.append(f"GOOGLE_SHEET_TAB={sheet_tab}")
+        lines.append(f"GOOGLE_CREDENTIALS_PATH={creds_path}")
+
     _GLOBAL_ENV.write_text("\n".join(lines) + "\n", encoding="utf-8")
     logger.info("Config written to %s", _GLOBAL_ENV)
 

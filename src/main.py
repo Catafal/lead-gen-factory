@@ -177,6 +177,25 @@ def research(
     console.print("\n[bold green]Lead Gen Factory[/bold green]")
     console.print(f"Mode: {'dry-run' if dry_run else 'full pipeline'}\n")
 
+    # If CRM is configured, pre-load its company names so the pipeline skips
+    # re-researching companies already in the sheet. Best-effort: if the CRM
+    # can't be reached (auth error, wrong tab), warn and proceed normally —
+    # the post-run dedup in _sync_to_crm() still prevents sheet duplication.
+    pre_seed_companies: list[str] = []
+    if settings.google_sheet_id and not dry_run:
+        try:
+            crm_pre = CRMSync(
+                sheet_id=settings.google_sheet_id,
+                credentials_path=settings.google_credentials_path,
+                tab_name=settings.google_sheet_tab,
+            )
+            pre_seed_companies, _ = crm_pre.load_existing()
+            console.print(
+                f"[dim]→ CRM pre-filter: {len(pre_seed_companies)} companies already in sheet (will be skipped)[/dim]"
+            )
+        except Exception as exc:
+            console.print(f"[yellow]CRM pre-filter skipped (pipeline will run normally): {exc}[/yellow]")
+
     try:
         parsed_icp, queries, leads = asyncio.run(
             run_pipeline(
@@ -184,6 +203,7 @@ def research(
                 min_score_override=min_score,
                 dry_run=dry_run,
                 on_progress=on_progress,
+                pre_seed_companies=pre_seed_companies,
             )
         )
     except RuntimeError as exc:

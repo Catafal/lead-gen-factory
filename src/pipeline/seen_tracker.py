@@ -77,6 +77,29 @@ class SeenTracker:
             logger.info("SeenTracker: skipped %d already-seen companies, %d new.", skipped, len(new))
         return new
 
+    def seed(self, names: list[str]) -> None:
+        """Pre-populate the tracker with names from an external source (e.g. CRM sheet).
+
+        These names are NOT persisted to disk — they stay in-memory only for this run.
+        They participate in filter_new() fuzzy matching exactly like names loaded from
+        seen_companies.json, so Pass 1 will skip matching companies.
+
+        Use this to prevent the pipeline from re-researching companies already in the
+        CRM even if they're not in seen_companies.json (e.g. after a fresh install or
+        a manual seen-file reset).
+
+        Args:
+            names: Lowercased company names from an external source (e.g. CRM rows).
+        """
+        added = 0
+        for name in names:
+            normalized = name.lower().strip()
+            if not self._is_fuzzy_match(normalized):
+                self._names.append(normalized)
+                added += 1
+        if added:
+            logger.info("SeenTracker: seeded %d companies from external source (not persisted).", added)
+
     def add_and_save(self, businesses: list[str]) -> None:
         """
         Add new company names to the tracker and persist to disk.

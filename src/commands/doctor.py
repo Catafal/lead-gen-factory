@@ -91,7 +91,7 @@ def doctor() -> None:
     _add_optional(table, "Firecrawl", settings.firecrawl_api_key, "crawl fallback disabled")
     _add_optional(table, "Apollo", settings.apollo_api_key, "email enrichment disabled")
     _add_optional(table, "Hunter", settings.hunter_api_key, "email enrichment disabled")
-    _add_optional(table, "Google Sheets", settings.google_sheet_id, "CRM sync disabled")
+    _check_google_sheets(table)
 
     console.print(table)
 
@@ -109,6 +109,39 @@ def _add_optional(table: Table, name: str, value: str, disabled_note: str) -> No
         table.add_row(name, _OK, "configured")
     else:
         table.add_row(name, _WARN, f"not configured ({disabled_note})")
+
+
+def _check_google_sheets(table: Table) -> None:
+    """Add Google Sheets health rows to the doctor table.
+
+    Two-level check:
+      1. Is GOOGLE_SHEET_ID set at all? If not, one ⚠ row — nothing else to check.
+      2. If set, also check whether the credentials file exists on disk.
+         A missing credentials file is the most common silent failure: the sheet ID
+         is configured but the OAuth JSON was never downloaded from Google Cloud Console,
+         so every sync attempt fails quietly.
+
+    Never sets required_ok — CRM sync is best-effort and never blocks the pipeline.
+    """
+    if not settings.google_sheet_id:
+        table.add_row("Google Sheets", _WARN, "not configured (CRM sync disabled)")
+        return
+
+    # Sheet ID is set — show it as OK, then check credentials separately
+    table.add_row("Google Sheets ID", _OK, "set")
+
+    creds_path = Path(settings.google_credentials_path)
+    exists = creds_path.exists()
+    logger.debug("Google Sheets doctor: creds_path=%s, exists=%s", creds_path, exists)
+
+    if exists:
+        table.add_row("Sheets credentials", _OK, f"found at {creds_path}")
+    else:
+        table.add_row(
+            "Sheets credentials",
+            _WARN,
+            f"file not found: {creds_path} — download from Google Cloud Console",
+        )
 
 
 async def _check_llm() -> tuple[bool, str]:
