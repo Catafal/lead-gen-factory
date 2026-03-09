@@ -1,8 +1,41 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "lead-gen-factory"
 version = "0.1.0"
-description = "CLI pipeline that researches B2B leads from a free-text ICP"
+description = "CLI pipeline: free-text ICP → scored B2B leads CSV"
+readme = "README.md"
 requires-python = ">=3.12"
+license = { text = "MIT" }
+dependencies = [
+  "typer==0.15.2",
+  "click==8.1.8",
+  "tavily-python==0.5.0",
+  "crawl4ai==0.6.3",
+  "scrapling[fetchers]",
+  "firecrawl-py",
+  "gspread",
+  "httpx",
+  "openai==1.68.2",
+  "pydantic==2.10.6",
+  "pydantic-settings==2.7.1",
+  "pandas==2.2.3",
+  "thefuzz==0.22.1",
+  "python-Levenshtein==0.27.1",
+  "rich==13.9.4",
+  "python-dotenv==1.0.1",
+]
+
+# Produces the `lgf` binary when installed via `pip install -e .` or `pipx install .`
+[project.scripts]
+lgf = "src.main:app"
+
+[tool.setuptools.packages.find]
+# Discover all packages including src/ and its sub-packages
+where = ["."]
+include = ["src*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

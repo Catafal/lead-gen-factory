@@ -1,13 +1,33 @@
 # config.py — Single source of truth for all settings.
 # All modules must import `settings` from here. Never use os.environ directly.
+#
+# Config priority (lowest → highest):
+#   1. ~/.lgf/.env   — written by `lgf init`; permanent global keys for installed users
+#   2. .env (CWD)    — developer local override (project clone)
+#   3. env vars      — always wins (CI/CD, Docker, shell export)
+
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# ~/.lgf/ is the global config home created by `lgf init`
+_LGF_HOME = Path.home() / ".lgf"
+_GLOBAL_ENV = _LGF_HOME / ".env"
+
 
 class Settings(BaseSettings):
-    """Loads all configuration from environment variables / .env file."""
+    """Loads all configuration from environment variables / .env files.
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    pydantic-settings v2 reads env_file as a list left-to-right, with later
+    files taking precedence. Env vars always supersede all file values.
+    """
+
+    model_config = SettingsConfigDict(
+        # Priority: env vars > local .env > global ~/.lgf/.env
+        env_file=[str(_GLOBAL_ENV), ".env"],
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     # API keys
     tavily_api_key: str
@@ -28,8 +48,9 @@ class Settings(BaseSettings):
     # Leave empty to skip Firecrawl and use only crawl4ai + Scrapling.
     firecrawl_api_key: str = ""
 
-    # Cross-run dedup — path to the persistent seen-companies JSON file
-    seen_companies_path: str = "seen_companies.json"
+    # Cross-run dedup — default to ~/.lgf/data/ so all users share one seen-file
+    # per machine, not one per project clone. Still overridable via env var.
+    seen_companies_path: str = str(_LGF_HOME / "data" / "seen_companies.json")
 
     # Email enrichment — both optional; enrichment is skipped when empty
     # Apollo.io: must be a MASTER API key (Settings > Integrations > Apollo API)

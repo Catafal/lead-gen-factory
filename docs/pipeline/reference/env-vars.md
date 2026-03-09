@@ -22,7 +22,7 @@ Never access `os.environ` directly anywhere else in the codebase.
 | `MAX_CONTACT_SEARCHES`       | `3`  | Tavily results per company per tier (Pass 2)                          |
 | `MAX_CONCURRENT_EXTRACTIONS` | `5`  | Parallel LLM calls: Pass 1 `extract_company` + Pass 2 per-company block |
 | `FIRECRAWL_API_KEY`     | `""`                           | Firecrawl cloud API key — enables 3rd-tier crawl fallback AND Tavily 432 search fallback |
-| `SEEN_COMPANIES_PATH`   | `seen_companies.json`          | Cross-run dedup file path                                 |
+| `SEEN_COMPANIES_PATH`   | `~/.lgf/data/seen_companies.json` | Cross-run dedup file path                              |
 | `LOG_LEVEL`             | `INFO`                         | Python logging level                                      |
 | `MULTI_THREAD_SCORE_THRESHOLD` | `6.0`                 | Avg rubric score (0–10) to trigger multi-contact search per company |
 

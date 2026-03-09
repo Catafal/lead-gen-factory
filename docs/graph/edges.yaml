@@ -116,3 +116,20 @@ edges:
   - from: adr-016-parallel-extraction
     to: reference-env-vars
     relation: elaborates
+
+  # ADR-017 — lgf CLI packaging
+  - from: adr-017-lgf-cli-packaging
+    to: reference-cli-commands
+    relation: adr-for
+
+  - from: adr-017-lgf-cli-packaging
+    to: reference-env-vars
+    relation: elaborates
+
+  - from: howto-install-lgf
+    to: adr-017-lgf-cli-packaging
+    relation: depends-on
+
+  - from: howto-install-lgf
+    to: reference-cli-commands
+    relation: depends-on

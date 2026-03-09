@@ -6,6 +6,7 @@ Goal-based routes. Pick the closest goal and follow the route.
 
 | If you want to... | Start here | Then |
 |---|---|---|
+| Install `lgf` globally (open-source setup) | `how-to/install-lgf.md` | `reference/cli-commands.md` |
 | Run the pipeline for the first time | `tutorials/first-run.md` | `reference/cli-commands.md` |
 | Understand the full pipeline flow | `explanation/pipeline-overview.md` | follow elaborates edges |
 | Understand how contacts are found | `explanation/contact-discovery.md` | `adr/ADR-006-contact-tier-fallback.md` |
@@ -22,6 +23,8 @@ Goal-based routes. Pick the closest goal and follow the route.
 | Understand why json_schema over json_object | `adr/ADR-008-structured-outputs.md` | `explanation/llm-extraction.md` |
 | Understand the crawler fallback chain | `adr/ADR-009-crawler-fallback.md` | `src/pipeline/crawler.py` |
 | Narrow a run without changing the ICP file | `reference/cli-commands.md` (`--focus`) | — |
+| Reuse an ICP across multiple runs | `reference/cli-commands.md` (`lgf profile`) | `adr/ADR-017-lgf-cli-packaging.md` |
+| Understand the global config / open-source packaging | `adr/ADR-017-lgf-cli-packaging.md` | `reference/env-vars.md` |
 | Tune pipeline speed / API rate limits | `reference/env-vars.md` (`MAX_CONCURRENT_EXTRACTIONS`) | `adr/ADR-016-parallel-extraction.md` |
 | See all architectural decisions | `adr/index.md` | — |
 

@@ -119,6 +119,13 @@ nodes:
     status: complete
     tags: [adr, performance, async, semaphore, parallelism, pass1, pass2]
 
+  - id: adr-017-lgf-cli-packaging
+    path: docs/pipeline/adr/ADR-017-lgf-cli-packaging.md
+    type: adr
+    phase: pipeline
+    status: complete
+    tags: [adr, cli, packaging, open-source, config, profiles, pyproject]
+
   # --- Explanations ---
   - id: explanation-pipeline-overview
     path: docs/pipeline/explanation/pipeline-overview.md
@@ -233,6 +240,13 @@ nodes:
     phase: pipeline
     status: complete
     tags: [deduplication, seen-tracker, reset, operations]
+
+  - id: howto-install-lgf
+    path: docs/pipeline/how-to/install-lgf.md
+    type: how-to
+    phase: pipeline
+    status: complete
+    tags: [install, setup, cli, lgf, init, open-source]
 
   # --- Tutorials ---
   - id: tutorial-first-run

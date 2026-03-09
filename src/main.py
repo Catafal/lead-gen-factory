@@ -1,12 +1,15 @@
-# main.py — CLI entry point for Lead Gen Factory.
+# main.py — CLI assembler for Lead Gen Factory (`lgf` binary).
 #
-# Two commands:
-#   research     — full pipeline: ICP → leads CSV
-#   validate-icp — parse and display an ICP file without running the pipeline
+# Commands:
+#   lgf init         — first-time setup wizard
+#   lgf doctor       — health check: API keys + live connectivity
+#   lgf profile      — manage saved ICP profiles (~/.lgf/profiles/)
+#   lgf research     — full pipeline: ICP → search → extract → score → CSV
+#   lgf validate-icp — parse and display an ICP without running the pipeline
 #
 # Agent-friendly design:
 #   - All progress goes to stderr (stdout stays clean)
-#   - Non-interactive: no prompts, no confirmations
+#   - Non-interactive: no prompts, no confirmations (except init wizard)
 #   - Exit code 0 = success, 1 = error
 
 import asyncio
@@ -18,6 +21,9 @@ from typing import Optional
 import typer
 from rich.console import Console
 
+from src.commands.doctor import doctor
+from src.commands.init import init
+from src.commands.profile import profile_app, resolve_profile
 from src.config import settings
 from src.pipeline.crm_sync import CRMSync
 from src.pipeline.runner import run_pipeline
@@ -70,10 +76,15 @@ def _sync_to_crm(leads: list[Lead], console: Console) -> None:
 
 
 app = typer.Typer(
-    name="lead-gen-factory",
-    help="CLI pipeline: ICP description → scored B2B leads CSV.",
+    name="lgf",
+    help="Lead Gen Factory — free-text ICP → scored B2B leads CSV.",
     add_completion=False,
 )
+
+# Register sub-commands and sub-apps
+app.command("init")(init)
+app.command("doctor")(doctor)
+app.add_typer(profile_app, name="profile")
 
 # stderr console for user-facing messages
 console = Console(stderr=True)
@@ -133,9 +144,13 @@ def _read_icp_text(
 def research(
     icp: Optional[Path] = typer.Option(None, "--icp", help="Path to ICP markdown file"),
     icp_text: Optional[str] = typer.Option(None, "--icp-text", help="Inline ICP description"),
+    profile: Optional[str] = typer.Option(
+        None, "--profile",
+        help="Use a saved ICP profile from ~/.lgf/profiles/<name>.md",
+    ),
     focus: Optional[str] = typer.Option(
         None, "--focus",
-        help="Extra constraint combined with --icp/--icp-text (takes priority). E.g. 'marketing agencies only'.",
+        help="Extra constraint combined with --icp/--icp-text/--profile (takes priority). E.g. 'marketing agencies only'.",
     ),
     output: Optional[str] = typer.Option(None, "--output", "-o", help="Output CSV path"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Generate queries only, no search/crawl"),
@@ -144,6 +159,14 @@ def research(
 ) -> None:
     """Run the full lead research pipeline: ICP → search → extract → score → CSV."""
     _configure_logging(verbose)
+
+    # Resolve --profile into the same raw_text path as --icp/--icp-text.
+    # If --profile is set it overrides --icp/--icp-text (mutually exclusive would
+    # add complexity for no real benefit — just document the precedence).
+    if profile:
+        icp_text = resolve_profile(profile)
+        icp = None  # ensure _read_icp_text uses icp_text path
+
     raw_text = _read_icp_text(icp, icp_text, focus)
     output_path = output or default_output_path()
 

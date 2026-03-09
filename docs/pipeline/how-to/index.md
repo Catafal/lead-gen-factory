@@ -6,6 +6,7 @@ Task-oriented docs. Answers "how do I do X?" — assumes you know what you want.
 
 | Guide                     | Task                                                    | Status   |
 | ------------------------- | ------------------------------------------------------- | -------- |
+| `install-lgf.md`          | Install `lgf` globally and run first-time setup         | complete |
 | `run-pipeline.md`         | Run the full pipeline with an ICP file                  | complete |
 | `write-icp.md`            | Write a good ICP file for a new target segment          | complete |
 | `add-search-source.md`    | Add a new search provider alongside Tavily              | complete |
