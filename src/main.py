@@ -35,6 +35,7 @@ from src.utils.output import (
     display_queries_table,
     print_banner,
     write_csv,
+    write_json_stdout,
 )
 
 def _sync_to_crm(leads: list[Lead], console: Console) -> None:
@@ -164,6 +165,7 @@ def research(
     output: Optional[str] = typer.Option(None, "--output", "-o", help="Output CSV path"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Generate queries only, no search/crawl"),
     min_score: Optional[int] = typer.Option(None, "--min-score", help="Override min ICP fit score (0-10)"),
+    json_output: bool = typer.Option(False, "--json", help="Print leads as JSON to stdout (AI-friendly). Enables clean piping: lgf research --json | jq '.leads[].email'"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show debug logs"),
 ) -> None:
     """Run the full lead research pipeline: ICP → search → extract → score → CSV."""
@@ -230,11 +232,15 @@ def research(
         return
 
     # Full run: show results and write CSV
-    display_leads_table(leads)
+    # Skip the terminal table when --json is set — the JSON envelope replaces it.
+    if not json_output:
+        display_leads_table(leads)
 
     if leads:
         write_csv(leads, output_path)
         _sync_to_crm(leads, console)
+        if json_output:
+            write_json_stdout(leads, parsed_icp, output_path)
     else:
         console.print("[yellow]No leads met the score threshold. Try broadening the ICP.[/yellow]")
         raise typer.Exit(1)

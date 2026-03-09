@@ -2,7 +2,13 @@
 #
 # All display functions write to stderr so stdout stays clean.
 # This allows piping or redirecting output without polluting lead data.
+#
+# stdout is reserved exclusively for machine-readable output (write_json_stdout).
+# This follows the Unix convention: stderr = human display, stdout = data.
 
+import json
+import logging
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -14,8 +20,9 @@ from rich.text import Text
 
 from src.schemas.lead import Lead
 
-# Console that writes to stderr — keeps stdout clean for agents
+# Console that writes to stderr — keeps stdout clean for machine-readable output
 console = Console(stderr=True)
+logger = logging.getLogger(__name__)
 
 # CSV column order matching the user spec
 CSV_COLUMNS = [
@@ -126,6 +133,32 @@ def display_icp_summary(icp) -> None:
     table.add_row("Min score", f"[bold]{icp.min_fit_score}[/bold]/10")
 
     console.print(Panel(table, title="[bold blue]ICP[/bold blue]", border_style="blue", padding=(0, 1)))
+
+
+def write_json_stdout(leads: list[Lead], icp, output_path: str) -> None:
+    """Print a JSON envelope to stdout for AI agent consumption.
+
+    stdout is reserved for machine-readable output — all human-facing
+    display (banner, progress, table) continues to go to stderr as usual.
+
+    Enables clean piping and capture by AI coding assistants:
+        lgf research --icp file.md --json | jq '.leads[].email'
+        lgf research --icp file.md --json 2>/dev/null  # suppress progress
+
+    Envelope schema:
+        leads:       list of all Lead fields (Pydantic model_dump)
+        count:       total number of leads
+        output_file: path of the CSV written to disk
+        icp:         parsed ICP fields (lets AI understand what generated these leads)
+    """
+    payload = {
+        "leads": [lead.model_dump() for lead in leads],
+        "count": len(leads),
+        "output_file": output_path,
+        "icp": icp.model_dump(),
+    }
+    print(json.dumps(payload, ensure_ascii=False, indent=2), file=sys.stdout)
+    logger.debug("JSON output written to stdout (%d leads)", len(leads))
 
 
 def print_banner(mode: str, model: str) -> None:
