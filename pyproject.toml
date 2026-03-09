@@ -41,5 +41,13 @@ include = ["src*"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 
+[project.optional-dependencies]
+dev = [
+  "pytest",
+  "pytest-asyncio",
+  "ruff",
+  "mypy",
+]
+
 [tool.ruff]
 line-length = 100
