@@ -17,7 +17,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 from src.agents.company_extractor import extract_company
-from src.agents.contact_finder import find_contact
+from src.agents.contact_finder import find_contact, find_contacts_multi, should_multi_thread
 from src.agents.email_enricher import enrich_emails as _enrich_v1
 from src.agents.email_enricher_v2 import enrich_emails as _enrich_v2
 from src.agents.icp_parser import parse_icp
@@ -447,37 +447,56 @@ async def _pass2_find_contacts(
     for i, company in enumerate(companies, 1):
         _p(f"[Pass 2] {i}/{len(companies)}: {company.business}")
 
-        # Find named contact via LinkedIn snippet (no crawl) — 3-tier fallback
-        first, last, linkedin, tier, job_position = await find_contact(company, icp)
+        # ── Multi-thread decision ──────────────────────────────────────────────
+        # Ask the LLM rubric whether this company is likely to have multiple
+        # decision-makers worth contacting (CPO + HR Director, etc.).
+        # Only companies above the score threshold get the multi-contact search.
+        multi = await should_multi_thread(company, icp)
 
-        # Build the Lead — contact fields may be None if not found at any tier
-        lead = Lead(
-            business=company.business,
-            first=first,
-            last=last,
-            linkedin=linkedin,
-            website=company.website,
-            place_of_work=company.place_of_work,
-            job_position=job_position,
-            date=today,
-            source_url=company.source_url,
-            contact_tier=tier,
-        )
+        if multi:
+            # Multi-contact: returns up to 3 (first, last, linkedin, tier, title) tuples
+            contacts = await find_contacts_multi(company, icp)
+            logger.info("[multi][%s] → %d contact(s) via multi-thread search.", company.business, len(contacts))
+        else:
+            # Single contact: standard 3-tier fallback
+            first, last, linkedin, tier, title = await find_contact(company, icp)
+            contacts = [(first, last, linkedin, tier, title)] if (first or last) else []
 
-        # Score against ICP — pass company so scorer has enrichment data (size, funding, signals)
-        score, reason = await score_lead(lead, icp, company)
-        lead.icp_fit_score = score
-        lead.icp_fit_reason = reason
+        # Always emit at least one Lead row per company (blank contact if nothing found).
+        # This preserves company-level data (score, website, signals) in the CSV
+        # even when no contact was discovered at any tier.
+        if not contacts:
+            contacts = [(None, None, None, None, None)]
 
-        leads.append(lead)
+        # Build one Lead per contact — same company data, different person fields.
+        # ICP score is company-level so it repeats across all rows for the same company.
+        for first, last, linkedin, tier, title in contacts:
+            lead = Lead(
+                business=company.business,
+                first=first,
+                last=last,
+                linkedin=linkedin,
+                website=company.website,
+                place_of_work=company.place_of_work,
+                job_position=title,
+                date=today,
+                source_url=company.source_url,
+                contact_tier=tier,
+            )
+            # Score against ICP — pass company so scorer has enrichment data (size, funding, signals)
+            score, reason = await score_lead(lead, icp, company)
+            lead.icp_fit_score = score
+            lead.icp_fit_reason = reason
+            leads.append(lead)
 
-    # Tier breakdown summary — useful for gauging outreach strategy
+    # Tier breakdown summary — useful for gauging outreach strategy.
+    # multi-contact companies contribute multiple rows, all counted by their tier.
     tier_counts = {"hr": 0, "operations": 0, "leadership": 0, None: 0}
     for l in leads:
         tier_counts[l.contact_tier] = tier_counts.get(l.contact_tier, 0) + 1
 
     _p(
-        f"[Pass 2] Complete: {len(leads)} leads — "
+        f"[Pass 2] Complete: {len(leads)} leads from {len(companies)} companies — "
         f"hr={tier_counts['hr']} ops={tier_counts['operations']} "
         f"leadership={tier_counts['leadership']} no-contact={tier_counts[None]}"
     )

@@ -12,7 +12,7 @@ from src.agents.snippet_filter import filter_snippets
 from src.agents.lead_extractor import extract_lead
 from src.agents.icp_scorer import score_lead
 from src.agents.company_extractor import extract_company
-from src.agents.contact_finder import find_contact
+from src.agents.contact_finder import find_contact, find_contacts_multi, should_multi_thread
 from src.schemas.company import CompanyLead
 
 
@@ -289,3 +289,77 @@ async def test_find_contact_falls_back_to_leadership(sample_company, sample_icp)
     assert last == "Soler"
     assert tier == "leadership"
     assert title == "CEO"
+
+
+# ── should_multi_thread ────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_should_multi_thread_true(sample_company, sample_icp):
+    # All rubric dimensions scored at 7 → avg 7.0 → above default threshold 6.0 → True
+    mock_response = {
+        "company_size": 7, "growth_trajectory": 7, "org_complexity": 7,
+        "strategic_value": 7, "outreach_uplift": 7,
+        "reasoning": "Large funded company with multiple HR roles.",
+    }
+    with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value=mock_response)):
+        result = await should_multi_thread(sample_company, sample_icp)
+    assert result is True
+
+
+@pytest.mark.asyncio
+async def test_should_multi_thread_false(sample_company, sample_icp):
+    # All rubric dimensions scored at 3 → avg 3.0 → below threshold 6.0 → False
+    mock_response = {
+        "company_size": 3, "growth_trajectory": 3, "org_complexity": 3,
+        "strategic_value": 3, "outreach_uplift": 3,
+        "reasoning": "Small bootstrapped startup, single HR generalist likely.",
+    }
+    with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value=mock_response)):
+        result = await should_multi_thread(sample_company, sample_icp)
+    assert result is False
+
+
+@pytest.mark.asyncio
+async def test_should_multi_thread_llm_failure_defaults_false(sample_company, sample_icp):
+    # LLM error → graceful fallback to False (single contact mode)
+    with patch("src.agents.contact_finder.call_llm_json", side_effect=RuntimeError("API down")):
+        result = await should_multi_thread(sample_company, sample_icp)
+    assert result is False
+
+
+# ── find_contacts_multi ────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_find_contacts_multi_returns_multiple(sample_company, sample_icp):
+    # Snippets found, LLM returns 2 contacts → 2-element list with tier="hr"
+    mock_snippets = [{"url": "https://linkedin.com/in/anagarcia", "title": "Ana García - CPO", "content": "Ana García · CPO at TechCorp SL"}]
+    mock_llm = {
+        "contacts": [
+            {"first": "Ana", "last": "García", "title": "CPO", "linkedin": "https://linkedin.com/in/anagarcia"},
+            {"first": "Marta", "last": "López", "title": "HR Director", "linkedin": None},
+        ]
+    }
+    # Tier 1 fires 3 cluster searches → all return the same snippet pool
+    with patch("src.agents.contact_finder.search_one", new=AsyncMock(return_value=mock_snippets)):
+        with patch("src.agents.contact_finder.call_llm_json", new=AsyncMock(return_value=mock_llm)):
+            results = await find_contacts_multi(sample_company, sample_icp)
+
+    assert len(results) == 2
+    assert results[0][0] == "Ana"   # first
+    assert results[0][4] == "CPO"   # title
+    assert results[0][3] == "hr"    # tier
+    assert results[1][0] == "Marta"
+
+
+@pytest.mark.asyncio
+async def test_find_contacts_multi_empty_pool_falls_back_to_single(sample_company, sample_icp):
+    # Tavily returns nothing for all clusters → falls back to find_contact() single path
+    # find_contact() also gets empty snippets → returns (None, None, None, None, None)
+    with patch("src.agents.contact_finder.search_one", new=AsyncMock(return_value=[])):
+        results = await find_contacts_multi(sample_company, sample_icp)
+
+    # Should return the "no contact" sentinel, not crash or return empty list
+    assert len(results) == 1
+    assert results[0] == (None, None, None, None, None)

@@ -14,6 +14,8 @@ Read these before writing code that touches the related component.
 | `llm-extraction.md` | How LLM extracts structured leads from crawled pages | complete |
 | `icp-scoring.md` | How leads are scored for ICP fit | complete |
 | `deduplication.md` | Fuzzy dedup within-run + cross-run (SeenTracker) | complete |
+| `email-enrichment.md` | Pass 3 email enrichment via Apollo + Hunter | complete |
+| `multi-contact-discovery.md` | Multi-contact Pass 2 — multiple rows per company | complete |
 
 ## Writing Guide
 

@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     google_sheet_tab: str = "Sheet1"                    # Tab name at the bottom of the sheet
     google_credentials_path: str = "client_secret.json" # OAuth 2.0 Desktop App credentials
 
+    # Multi-threading threshold — avg rubric score (0–10) to trigger multi-contact search.
+    # Lower = more companies get multi-threaded (more Tavily/LLM calls, more CSV rows).
+    # Default 6.0: only companies with a structured People org AND growth signals qualify.
+    # Set MULTI_THREAD_SCORE_THRESHOLD=10 to effectively disable multi-threading.
+    multi_thread_score_threshold: float = 6.0
+
     # Logging
     log_level: str = "INFO"
 

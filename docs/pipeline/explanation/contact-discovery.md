@@ -107,15 +107,32 @@ Same product. Completely different message.
 The 3-call Tier 1 cost is the deliberate trade-off for much higher HR champion
 coverage — observed improvement: from ~50% to ~90%+ contact rate on tested companies.
 
+## Multi-Contact Mode
+
+For companies that signal a structured People org (funded scale-ups, 100+ employees),
+Pass 2 can find multiple contacts and emit one CSV row per person. Before running
+the single-contact extraction, `should_multi_thread(company, icp)` evaluates a
+5-dimension LLM rubric. If the average score meets `MULTI_THREAD_SCORE_THRESHOLD`
+(default 6.0), `find_contacts_multi()` is called instead of `find_contact()`.
+
+The Tavily snippet pool is shared — no extra searches. Only the LLM extraction
+call changes (asks for all contacts ranked by seniority instead of the single best).
+
+See `explanation/multi-contact-discovery.md` for full detail.
+
 ## Source Files
 
-- `src/agents/contact_finder.py` — the agent (`_search_hr_broad`, `_search_tier`, `find_contact`)
+- `src/agents/contact_finder.py` — `find_contact()`, `find_contacts_multi()`,
+  `should_multi_thread()`, `_fetch_hr_snippets()`, `_search_hr_broad()`, `_search_tier()`
 - `src/pipeline/searcher.py` — `search_one()` used per cluster/tier
+- `src/pipeline/deduplicator.py` — `_different_named_contacts()` multi-thread guard
 - `src/schemas/lead.py` — `contact_tier` field
 
 ## Related
 
 - Decision record: `adr/ADR-006-contact-tier-fallback.md`
+- Multi-contact detail: `explanation/multi-contact-discovery.md`
+- Multi-contact decision: `adr/ADR-013-multi-contact-discovery.md`
 - Email enrichment (Pass 3): `explanation/email-enrichment.md`
 - Lead schema reference: `reference/lead-schema.md`
 - Pipeline overview: `explanation/pipeline-overview.md`
