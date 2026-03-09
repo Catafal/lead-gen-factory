@@ -2,11 +2,13 @@
 # SKILL.md — lgf (Lead Gen Factory) skill for Claude Code and OpenClaw.
 #
 # Compatible with:
-#   - Claude Code: auto-loaded from .claude/skills/lgf/SKILL.md
-#   - OpenClaw:    publishable to ClawHub → `clawhub install lgf`
+#   - Claude Code: auto-loaded from .claude/skills/lgf/SKILL.md → /lgf command
+#   - OpenClaw:    drop in ~/.openclaw/skills/lgf/ → auto-loaded on restart
 #
 # The `name` field becomes the /slash-command trigger.
 # The `description` field is the primary signal for auto-invocation by the AI.
+# `metadata` (single-line JSON) is OpenClaw-specific: gates skill on lgf being installed.
+# `allowed-tools` is Claude Code-specific: ignored by OpenClaw.
 
 name: lgf
 description: >
@@ -17,6 +19,7 @@ allowed-tools:
   - Bash
   - Read
   - Write
+metadata: {"requires": {"bins": ["lgf"]}}
 ---
 
 # lgf — Lead Gen Factory
