@@ -3,24 +3,18 @@
 This document tracks planned features and improvements. Items are roughly ordered by priority.
 Community input welcome — open an issue or upvote existing ones.
 
-## In Progress
-
-- [ ] **Multi-model support** — let users choose any OpenRouter model via `lgf config set llm_model`
-- [ ] **Batch ICP mode** — accept a folder of ICP files and run them sequentially
-
 ## Up Next
 
-- [ ] **PyPI publish** — `pip install lead-gen-factory` / `pipx install lead-gen-factory`
-- [ ] **MkDocs site** — render `docs/` on GitHub Pages (mkdocs-material)
+- [ ] **PyPI publish** — `pip install lead-gen-factory` / `pipx install lead-gen-factory` without needing the git URL
+- [ ] **Batch ICP mode** — accept a folder of ICP files and run them sequentially, one CSV per ICP
+- [ ] **Domain-based email inference** — pattern-match `{first}.{last}@{domain}` before hitting enrichment APIs (saves Apollo/Hunter credits)
 - [ ] **HubSpot CRM sync** — append leads directly to HubSpot contacts via API
 - [ ] **Airtable output** — alternative to Google Sheets for teams already on Airtable
 
 ## Backlog
 
-- [ ] **Domain-based email inference** — pattern-match `{first}.{last}@{domain}` before hitting enrichment APIs
 - [ ] **LinkedIn Sales Navigator scraping** — authenticated session crawl (careful: ToS)
 - [ ] **Lead quality feedback loop** — mark leads as converted/bounced in sheet, feed back to scorer
-- [ ] **Resume interrupted runs** — checkpoint after each company so partial runs aren't lost
 - [ ] **Webhook output** — POST leads to any HTTP endpoint as they're found (streaming mode)
 - [ ] **Docker image** — `docker run ghcr.io/catafal/lead-gen-factory lgf research ...`
 - [ ] **Windows support** — currently macOS/Linux only (crawl4ai/playwright constraint)
@@ -43,6 +37,13 @@ Community input welcome — open an issue or upvote existing ones.
 - [x] Exponential backoff on Firecrawl 429 rate-limits
 - [x] `pipx install git+https://...` global install
 - [x] Claude Code `lgf` skill for AI-assisted lead research
+- [x] MkDocs documentation site auto-deployed to GitHub Pages
+- [x] API credit tracking — Tavily / Apollo / Hunter usage shown after each run
+- [x] Resume interrupted runs — checkpoint after each company in Pass 2, resumes on next run
+- [x] `--model` flag — override LLM model per run without changing saved config
+- [x] `lgf update` command — upgrades via pipx, falls back to manual instructions
+- [x] Update notifications — checks GitHub releases once per 24h, shows notice if behind
+- [x] v0.2.0 released — full GitHub Release with changelog and dist packages
 
 ---
 
