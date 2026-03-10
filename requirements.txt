@@ -1,5 +1,5 @@
 # CLI
-typer==0.15.2
+typer==0.24.1
 click==8.1.8          # pin — click 8.3 breaks typer make_metavar()
 
 # Search
