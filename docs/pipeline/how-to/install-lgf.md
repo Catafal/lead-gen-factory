@@ -84,6 +84,46 @@ Environment variables always win over both.
 # Priority: env vars > .env (CWD) > ~/.lgf/.env
 ```
 
+## Updating lgf
+
+Run the built-in update command:
+
+```bash
+lgf update
+```
+
+This delegates to `pipx upgrade lead-gen-factory` under the hood — the recommended path
+for users who installed via `pipx`. If pipx is not on your PATH or you installed a
+different way, the command prints the correct manual steps for your setup.
+
+**Manual update — pipx (force reinstall from latest git commit):**
+
+```bash
+pipx install --force git+https://github.com/Catafal/lead-gen-factory
+```
+
+**Manual update — editable install (contributors):**
+
+```bash
+cd lead-gen-factory
+git pull
+pip install -e .
+```
+
+After updating, run `lgf doctor` to confirm everything still works.
+
+### Update notifications
+
+At the end of each successful `lgf research` run, lgf checks GitHub for a newer release
+at most once every 24 hours. If one is available you will see:
+
+```
+Update available: 0.1.0 → 0.2.0. Run lgf update to upgrade.
+```
+
+The check is silent — it never blocks the run and never prints anything if GitHub is
+unreachable or no newer release exists.
+
 ## Updating a key
 
 Re-run `lgf init` and confirm the overwrite prompt. Or edit `~/.lgf/.env` directly —

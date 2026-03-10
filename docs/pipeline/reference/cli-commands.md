@@ -32,6 +32,21 @@ Optional services (Firecrawl, Apollo, Hunter, Google Sheets) show `⚠` warnings
 
 ---
 
+## `lgf update`
+
+Update lgf to the latest version. Delegates to `pipx upgrade lead-gen-factory`.
+If pipx is not on PATH or the package was not installed via pipx, prints manual
+update instructions for editable installs.
+
+```bash
+lgf update
+```
+
+Exit 0 on successful upgrade. Exit 1 if pipx is missing or upgrade fails (manual
+instructions are printed in both cases).
+
+---
+
 ## `lgf profile`
 
 Manage saved ICP profiles in `~/.lgf/profiles/`. Profiles are plain markdown files

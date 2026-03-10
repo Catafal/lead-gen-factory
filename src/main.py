@@ -24,10 +24,12 @@ from src.commands.config import config_app
 from src.commands.doctor import doctor
 from src.commands.init import init
 from src.commands.profile import profile_app, resolve_profile
+from src.commands.update import update
 from src.config import settings
 from src.pipeline.crm_sync import CRMSync
 from src.pipeline.runner import run_pipeline
 from src.pipeline.stats import get_stats
+from src.pipeline.version_check import check_for_update
 from src.schemas.lead import Lead
 from src.utils.output import (
     default_output_path,
@@ -88,6 +90,7 @@ app = typer.Typer(
 # Register sub-commands and sub-apps
 app.command("init")(init)
 app.command("doctor")(doctor)
+app.command("update")(update)
 app.add_typer(profile_app, name="profile")
 app.add_typer(config_app, name="config")
 
@@ -255,6 +258,10 @@ def research(
         display_run_stats(get_stats())
         if json_output:
             write_json_stdout(leads, parsed_icp, output_path)
+        # Soft update notice — shown at most once per 24h, silent on network errors
+        update_notice = check_for_update()
+        if update_notice:
+            console.print(f"\n[dim yellow]{update_notice}[/dim yellow]")
     else:
         console.print("[yellow]No leads met the score threshold. Try broadening the ICP.[/yellow]")
         raise typer.Exit(1)
