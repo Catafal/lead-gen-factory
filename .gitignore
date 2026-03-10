@@ -32,3 +32,26 @@ authorized_user.json
 
 # Cross-run dedup file — contains real company names from your pipeline runs
 seen_companies.json
+
+# AI agent internals — not for contributors
+memory/
+.claude/tasks/
+
+# Internal dev status files
+progress.txt
+
+# Tool-specific config files
+.koda-baseline.json
+.koda-suppressions.json
+
+# MkDocs generated site
+site/
+
+# AI agent memory and internal task planning — not for contributors
+memory/
+.claude/tasks/
+progress.txt
+
+# Tool-specific config files (not useful for contributors)
+.koda-baseline.json
+.koda-suppressions.json

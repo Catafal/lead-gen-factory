@@ -1,0 +1,83 @@
+site_name: Lead Gen Factory
+site_description: Free-text ICP → scored B2B leads CSV — fully automated, zero manual research
+site_url: https://catafal.github.io/lead-gen-factory
+repo_url: https://github.com/Catafal/lead-gen-factory
+repo_name: Catafal/lead-gen-factory
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - Pipeline:
+    - Overview: pipeline/index.md
+    - Tutorials:
+      - First run: pipeline/tutorials/first-run.md
+    - How-to guides:
+      - Install lgf: pipeline/how-to/install-lgf.md
+      - Run the pipeline: pipeline/how-to/run-pipeline.md
+      - Write an ICP: pipeline/how-to/write-icp.md
+      - Setup Google Sheets: pipeline/how-to/setup-google-sheets.md
+      - Change LLM model: pipeline/how-to/change-llm-model.md
+      - Add a search source: pipeline/how-to/add-search-source.md
+      - Reset seen companies: pipeline/how-to/reset-seen-companies.md
+    - Explanations:
+      - Pipeline overview: pipeline/explanation/pipeline-overview.md
+      - ICP parsing: pipeline/explanation/icp-parsing.md
+      - Search strategy: pipeline/explanation/search-strategy.md
+      - LLM extraction: pipeline/explanation/llm-extraction.md
+      - Contact discovery: pipeline/explanation/contact-discovery.md
+      - Multi-contact discovery: pipeline/explanation/multi-contact-discovery.md
+      - ICP scoring: pipeline/explanation/icp-scoring.md
+      - Deduplication: pipeline/explanation/deduplication.md
+      - Email enrichment: pipeline/explanation/email-enrichment.md
+    - Reference:
+      - CLI commands: pipeline/reference/cli-commands.md
+      - Environment variables: pipeline/reference/env-vars.md
+      - Lead schema: pipeline/reference/lead-schema.md
+      - ICP format: pipeline/reference/icp-format.md
+    - Architecture decisions: pipeline/adr/index.md
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/Catafal/lead-gen-factory

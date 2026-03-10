@@ -1,0 +1,18 @@
+# CODEOWNERS — defines who gets auto-requested for review on PRs
+# Docs: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Default: Jordi reviews everything
+* @Catafal
+
+# Core pipeline
+src/pipeline/ @Catafal
+src/agents/   @Catafal
+src/schemas/  @Catafal
+
+# CI/CD and tooling — careful changes here
+.github/      @Catafal
+pyproject.toml @Catafal
+
+# Security-sensitive files
+SECURITY.md   @Catafal
+LICENSE       @Catafal
