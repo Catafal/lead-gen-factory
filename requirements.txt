@@ -3,7 +3,7 @@ typer==0.15.2
 click==8.1.8          # pin — click 8.3 breaks typer make_metavar()
 
 # Search
-tavily-python==0.5.0
+tavily-python==0.7.23
 
 # Web crawl — 3-backend fallback chain (crawl4ai → Scrapling → Firecrawl)
 crawl4ai==0.6.3
