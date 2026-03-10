@@ -78,6 +78,7 @@ nav:
       - Deduplication: pipeline/explanation/deduplication.md
       - Email enrichment: pipeline/explanation/email-enrichment.md
       - API cost tracking: pipeline/explanation/api-cost-tracking.md
+      - Checkpoint and resume: pipeline/explanation/checkpoint-resume.md
     - Reference:
       - CLI commands: pipeline/reference/cli-commands.md
       - Environment variables: pipeline/reference/env-vars.md

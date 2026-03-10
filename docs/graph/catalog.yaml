@@ -219,6 +219,20 @@ nodes:
     status: complete
     tags: [credits, tavily, apollo, hunter, observability, stats, singleton]
 
+  - id: explanation-checkpoint-resume
+    path: docs/pipeline/explanation/checkpoint-resume.md
+    type: explanation
+    phase: pipeline
+    status: complete
+    tags: [checkpoint, resume, interruption, recovery, icp-hash, atomic-write]
+
+  - id: adr-019-checkpoint-resume-and-model-flag
+    path: docs/pipeline/adr/ADR-019-checkpoint-resume-and-model-flag.md
+    type: adr
+    phase: pipeline
+    status: complete
+    tags: [adr, checkpoint, resume, model-override, cli, interruption-recovery]
+
   # --- How-To ---
   - id: howto-run-pipeline
     path: docs/pipeline/how-to/run-pipeline.md

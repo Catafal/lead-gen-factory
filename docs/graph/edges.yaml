@@ -154,3 +154,36 @@ edges:
   - from: explanation-pipeline-overview
     to: explanation-api-cost-tracking
     relation: elaborates
+
+  # ADR-019 — checkpoint resume + --model flag
+  - from: adr-019-checkpoint-resume-and-model-flag
+    to: explanation-checkpoint-resume
+    relation: adr-for
+
+  - from: adr-019-checkpoint-resume-and-model-flag
+    to: adr-007-cross-run-dedup
+    relation: depends-on
+
+  - from: adr-019-checkpoint-resume-and-model-flag
+    to: adr-016-parallel-extraction
+    relation: depends-on
+
+  - from: adr-019-checkpoint-resume-and-model-flag
+    to: reference-cli-commands
+    relation: elaborates
+
+  - from: explanation-checkpoint-resume
+    to: adr-019-checkpoint-resume-and-model-flag
+    relation: depends-on
+
+  - from: explanation-checkpoint-resume
+    to: explanation-deduplication
+    relation: depends-on
+
+  - from: explanation-checkpoint-resume
+    to: explanation-pipeline-overview
+    relation: depends-on
+
+  - from: explanation-pipeline-overview
+    to: explanation-checkpoint-resume
+    relation: elaborates

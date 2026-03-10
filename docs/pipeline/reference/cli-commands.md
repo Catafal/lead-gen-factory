@@ -71,6 +71,7 @@ lgf research [OPTIONS]
 | `--output / -o PATH` | str | `leads_YYYYMMDD.csv` | Output CSV path |
 | `--dry-run` | flag | false | Generate queries only — no search, crawl, or LLM extraction |
 | `--min-score INT` | int | from ICP | Override minimum ICP fit score threshold |
+| `--model TEXT` | str | `DEFAULT_LLM_MODEL` | Override LLM model for this run only (any OpenRouter model ID). Does **not** change saved config. |
 | `--verbose / -v` | flag | false | Show DEBUG logs |
 
 ### ICP input sources (pick one)
@@ -98,6 +99,27 @@ lgf research --profile spain-hr --focus "Madrid only, no Barcelona"
 lgf research --profile spain-hr --focus "fintech only" --dry-run
 ```
 
+### `--model` — try a different LLM without changing config
+
+`--model` overrides `DEFAULT_LLM_MODEL` **in memory only** for the duration of the run.
+The config file on disk is unchanged — the next run without `--model` uses the original default.
+The banner shows the active model so you always know which model a run used.
+
+```bash
+# Try Claude Opus for higher scoring quality on one run
+lgf research --icp icp_examples/skillia_spain.md --model "anthropic/claude-opus-4"
+
+# Dry-run to preview with a specific model (banner shows the override)
+lgf research --icp icp_examples/skillia_spain.md --dry-run --model "anthropic/claude-3-5-sonnet"
+
+# Config is unchanged after the run
+lgf config | grep model   # → still shows original DEFAULT_LLM_MODEL
+```
+
+Any model ID accepted by OpenRouter works. See [openrouter.ai/models](https://openrouter.ai/models)
+for the full list. Price and latency vary — `google/gemini-2.0-flash-001` (default) is
+the fastest and cheapest for batch workloads.
+
 **Examples:**
 
 ```bash
@@ -111,6 +133,9 @@ lgf research --icp icp_examples/skillia_spain.md --dry-run
 lgf research --icp-text "HR Directors at 50-200 person tech companies in Barcelona" \
   --output leads_batch2.csv \
   --min-score 5
+
+# Override model for one run (does not change saved config)
+lgf research --icp icp_examples/skillia_spain.md --model "anthropic/claude-opus-4"
 
 # Verbose for debugging rate limits or LLM errors
 lgf research --icp icp_examples/skillia_spain.md --verbose

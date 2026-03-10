@@ -167,11 +167,21 @@ def research(
     output: Optional[str] = typer.Option(None, "--output", "-o", help="Output CSV path"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Generate queries only, no search/crawl"),
     min_score: Optional[int] = typer.Option(None, "--min-score", help="Override min ICP fit score (0-10)"),
+    model: Optional[str] = typer.Option(
+        None, "--model",
+        help="Override LLM model for this run only (any OpenRouter model ID). Does not change saved config.",
+    ),
     json_output: bool = typer.Option(False, "--json", help="Print leads as JSON to stdout (AI-friendly). Enables clean piping: lgf research --json | jq '.leads[].email'"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show debug logs"),
 ) -> None:
     """Run the full lead research pipeline: ICP → search → extract → score → CSV."""
     _configure_logging(verbose)
+
+    # Per-run model override — mutates settings in-memory only; config file unchanged.
+    # All call_llm() / call_llm_json() calls read settings.default_llm_model so
+    # this single assignment propagates to every agent automatically.
+    if model:
+        settings.default_llm_model = model
 
     # Resolve --profile into the same raw_text path as --icp/--icp-text.
     # If --profile is set it overrides --icp/--icp-text (mutually exclusive would
@@ -189,7 +199,7 @@ def research(
 
     print_banner(
         mode="dry-run" if dry_run else "full pipeline",
-        model=settings.default_llm_model,
+        model=settings.default_llm_model,  # reflects --model override if set
     )
 
     # If CRM is configured, pre-load its company names so the pipeline skips

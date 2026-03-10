@@ -23,6 +23,7 @@ Add a new ADR whenever a decision changes architecture, constraints, or standard
 | [ADR-016](ADR-016-parallel-extraction.md)       | Parallel company extraction (Pass 1) + parallel contact discovery (Pass 2) | Accepted |
 | [ADR-017](ADR-017-lgf-cli-packaging.md)         | Package as globally-installable `lgf` CLI with `~/.lgf/` config home       | Accepted |
 | [ADR-018](ADR-018-api-credit-tracking.md)       | Module-level singleton for per-run API credit tracking                      | Accepted |
+| [ADR-019](ADR-019-checkpoint-resume-and-model-flag.md) | Checkpoint resume for interrupted runs + `--model` per-run override  | Accepted |
 
 ## ADR Template
 

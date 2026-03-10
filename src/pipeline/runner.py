@@ -28,6 +28,7 @@ from src.config import settings
 from src.pipeline.crawler import crawl_urls
 from src.pipeline.deduplicator import deduplicate
 from src.pipeline.searcher import search_all, search_one
+from src.pipeline.checkpoint import clear_checkpoint, load_checkpoint, save_checkpoint
 from src.pipeline.seen_tracker import SeenTracker
 from src.pipeline.stats import reset_stats
 from src.schemas.company import CompanyLead
@@ -491,6 +492,7 @@ async def _pass2_find_contacts(
     companies: list[CompanyLead],
     icp: ICPInput,
     on_progress: ProgressCallback | None,
+    on_lead: Callable[[Lead], None] | None = None,
 ) -> list[Lead]:
     """
     Pass 2: For each company, find a named decision-maker contact.
@@ -505,6 +507,9 @@ async def _pass2_find_contacts(
         companies:   List of companies from Pass 1.
         icp:         Parsed ICP for contact role targeting and scoring.
         on_progress: Optional callback for UI status updates.
+        on_lead:     Optional callback fired for each lead as soon as it is scored.
+                     Used by checkpoint — saves accumulated leads after each company
+                     so interrupted runs can resume without losing scored work.
 
     Returns:
         List of fully enriched and scored Lead objects.
@@ -522,7 +527,16 @@ async def _pass2_find_contacts(
     # All company tasks share one semaphore — bounds concurrent LLM + Tavily calls
     # regardless of how many companies were discovered in Pass 1.
     sem = asyncio.Semaphore(settings.max_concurrent_extractions)
-    tasks = [_process_company(c, icp, today, sem) for c in companies]
+
+    async def _process_and_notify(company: CompanyLead) -> list[Lead]:
+        """Thin wrapper: run _process_company then fire on_lead for each result lead."""
+        leads = await _process_company(company, icp, today, sem)
+        if on_lead:
+            for lead in leads:
+                on_lead(lead)
+        return leads
+
+    tasks = [_process_and_notify(c) for c in companies]
 
     # gather preserves input order → final leads list is in the same company order
     p2_results = await asyncio.gather(*tasks)
@@ -580,6 +594,7 @@ async def run_pipeline(
 
     # ── Parse ICP ─────────────────────────────────────────────────────────────
     _p("Parsing ICP...")
+
     icp = await parse_icp(icp_text)
     min_score = min_score_override if min_score_override is not None else icp.min_fit_score
 
@@ -591,10 +606,32 @@ async def run_pipeline(
         _p(f"Dry run complete — {len(queries)} queries generated.")
         return icp, queries, []
 
+    # ── Checkpoint resume — load any leads scored before a previous crash ─────
+    # checkpoint.json is keyed by an ICP hash — wrong ICP → checkpoint ignored.
+    # checkpoint_leads are injected into the output BEFORE deduplication so they
+    # get email enrichment alongside the freshly discovered leads.
+    checkpoint_leads: list[Lead] = load_checkpoint(icp_text) or []
+    if checkpoint_leads:
+        _p(f"Resuming from checkpoint: {len(checkpoint_leads)} leads already scored — skipping those companies.")
+
+    # accumulated is shared between the checkpoint callback and the final merge.
+    # It starts with whatever the checkpoint had so each save includes the full list.
+    accumulated: list[Lead] = list(checkpoint_leads)
+
+    def _checkpoint_lead(lead: Lead) -> None:
+        """Append a freshly-scored lead to the running list and overwrite the checkpoint."""
+        accumulated.append(lead)
+        save_checkpoint(accumulated, icp_text)
+
     # ── Cross-run tracker — loads seen companies from previous runs ───────────
     tracker = SeenTracker(settings.seen_companies_path)
     if tracker.count:
         _p(f"Cross-run dedup: {tracker.count} companies seen in previous runs.")
+
+    # Pre-seed tracker with checkpoint companies so Pass 1 filter_new() skips
+    # them — they're already scored and stored; no need to re-process.
+    if checkpoint_leads:
+        tracker.seed([l.business for l in checkpoint_leads])
 
     # Seed tracker with CRM companies so Pass 1 filter_new() skips them.
     # Not persisted to seen_companies.json — the CRM is their canonical store.
@@ -607,7 +644,8 @@ async def run_pipeline(
 
     if not companies:
         _p("No new companies found. All discovered companies were seen in previous runs.")
-        return icp, queries, []
+        # Still return checkpoint leads — they were fully scored before the crash.
+        return icp, queries, checkpoint_leads
 
     # ── 500+ split — large companies bypass Pass 2 entirely ───────────────────
     # Split BEFORE news enrichment: large companies never reach the ICP scorer,
@@ -632,7 +670,13 @@ async def run_pipeline(
                 logger.debug("News context for '%s': %.80s", company.business, news)
 
     # ── Pass 2: Contact discovery + scoring (normal companies only) ───────────
-    raw_leads = await _pass2_find_contacts(normal_companies, icp, on_progress)
+    # Pass on_lead=_checkpoint_lead so the checkpoint is written after each company.
+    raw_leads = await _pass2_find_contacts(normal_companies, icp, on_progress, on_lead=_checkpoint_lead)
+
+    # Prepend checkpoint leads so they flow through email enrichment below.
+    # They were already deduped against Pass 1 via tracker.seed() above, so no
+    # company overlap is possible — only the final deduplicate() pass is needed.
+    raw_leads = checkpoint_leads + raw_leads
 
     # Build Lead stubs for large companies — company data filled, contacts blank.
     # contact_tier="500+" is the machine-readable marker for Phase 2 outreach.
@@ -696,4 +740,8 @@ async def run_pipeline(
         f"Pipeline complete: {len(final_leads)} qualified leads + {len(large_leads)} large (500+), "
         f"{hiring_count} with active hiring signal."
     )
+
+    # ── Clear checkpoint — successful run means nothing to resume ─────────────
+    clear_checkpoint()
+
     return icp, queries, all_output_leads
