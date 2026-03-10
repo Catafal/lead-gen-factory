@@ -61,4 +61,4 @@ ICP Fit Reason    # LLM reasoning
 - Email/Phone intentionally left empty in MVP — schema must support null
 
 ## Current Focus
-- See progress.txt for current state
+- See ROADMAP.md for planned features and backlog

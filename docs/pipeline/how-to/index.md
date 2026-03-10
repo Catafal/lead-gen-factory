@@ -13,6 +13,7 @@ Task-oriented docs. Answers "how do I do X?" — assumes you know what you want.
 | `change-llm-model.md`     | Switch to a different LLM model via OpenRouter          | complete |
 | `reset-seen-companies.md` | Reset or manage the cross-run dedup seen-file           | complete |
 | `setup-google-sheets.md`  | Connect Lead Gen Factory to a Google Sheet for CRM sync | complete |
+| `deploy-docs.md`          | Preview and deploy the MkDocs documentation site        | complete |
 
 ## Writing Guide
 

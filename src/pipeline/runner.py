@@ -29,6 +29,7 @@ from src.pipeline.crawler import crawl_urls
 from src.pipeline.deduplicator import deduplicate
 from src.pipeline.searcher import search_all, search_one
 from src.pipeline.seen_tracker import SeenTracker
+from src.pipeline.stats import reset_stats
 from src.schemas.company import CompanyLead
 from src.schemas.icp import ICPInput
 from src.schemas.lead import Lead
@@ -568,6 +569,9 @@ async def run_pipeline(
           - queries: Generated search queries (for display in dry-run)
           - leads:   Final filtered + sorted lead list (empty in dry-run)
     """
+
+    # Fresh counter for this run — prevents bleed if run_pipeline is called multiple times
+    reset_stats()
 
     def _p(msg: str) -> None:
         logger.info(msg)

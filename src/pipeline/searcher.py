@@ -18,6 +18,7 @@ import httpx
 from tavily import AsyncTavilyClient
 
 from src.config import settings
+from src.pipeline.stats import get_stats
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,9 @@ async def search_all(queries: list[str]) -> list[dict]:
     # Fire all queries simultaneously
     all_results_nested = await asyncio.gather(*[_search_one(q) for q in queries])
 
+    # Count credit usage — 1 Tavily credit per query dispatched
+    get_stats().tavily_searches += len(queries)
+
     # Flatten: list[list[dict]] → list[dict]
     all_results = [r for batch in all_results_nested for r in batch]
     logger.info("Search complete: %d queries → %d total results", len(queries), len(all_results))
@@ -183,6 +187,8 @@ async def search_one(query: str, max_results: int = 3) -> list[dict]:
         results = response.get("results", [])
         for r in results:
             r["query"] = query
+        # Count credit usage — 1 Tavily credit per search_one() call
+        get_stats().tavily_searches += 1
         logger.debug("search_one '%s' → %d results", query[:60], len(results))
         return results
     except Exception as exc:

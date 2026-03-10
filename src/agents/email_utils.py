@@ -18,6 +18,7 @@ import httpx
 
 from src.config import settings
 from src.schemas.lead import Lead
+from src.pipeline.stats import get_stats
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,9 @@ async def try_hunter(lead: Lead, client: httpx.AsyncClient) -> str | None:
     # Hunter needs a name to guess the email pattern — no name, no point calling
     if not lead.first or not lead.last:
         return None
+
+    # Hunter charges 1 credit per request regardless of whether an email is found
+    get_stats().hunter_credits += 1
 
     try:
         resp = await client.get(

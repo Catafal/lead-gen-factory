@@ -16,6 +16,7 @@ Read these before writing code that touches the related component.
 | `deduplication.md` | Fuzzy dedup within-run + cross-run (SeenTracker) | complete |
 | `email-enrichment.md` | Pass 3 email enrichment via Apollo + Hunter | complete |
 | `multi-contact-discovery.md` | Multi-contact Pass 2 — multiple rows per company | complete |
+| `api-cost-tracking.md` | How API credits are counted and displayed per run | complete |
 
 ## Writing Guide
 

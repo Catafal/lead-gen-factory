@@ -27,12 +27,14 @@ from src.commands.profile import profile_app, resolve_profile
 from src.config import settings
 from src.pipeline.crm_sync import CRMSync
 from src.pipeline.runner import run_pipeline
+from src.pipeline.stats import get_stats
 from src.schemas.lead import Lead
 from src.utils.output import (
     default_output_path,
     display_icp_summary,
     display_leads_table,
     display_queries_table,
+    display_run_stats,
     print_banner,
     write_csv,
     write_json_stdout,
@@ -239,6 +241,8 @@ def research(
     if leads:
         write_csv(leads, output_path)
         _sync_to_crm(leads, console)
+        # Always show credit usage after a full run — helps users track free-tier limits
+        display_run_stats(get_stats())
         if json_output:
             write_json_stdout(leads, parsed_icp, output_path)
     else:

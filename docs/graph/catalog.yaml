@@ -126,6 +126,13 @@ nodes:
     status: complete
     tags: [adr, cli, packaging, open-source, config, profiles, pyproject]
 
+  - id: adr-018-api-credit-tracking
+    path: docs/pipeline/adr/ADR-018-api-credit-tracking.md
+    type: adr
+    phase: pipeline
+    status: complete
+    tags: [adr, credits, tavily, apollo, hunter, observability, singleton]
+
   # --- Explanations ---
   - id: explanation-pipeline-overview
     path: docs/pipeline/explanation/pipeline-overview.md
@@ -205,6 +212,13 @@ nodes:
     status: complete
     tags: [icp, input-format, markdown]
 
+  - id: explanation-api-cost-tracking
+    path: docs/pipeline/explanation/api-cost-tracking.md
+    type: explanation
+    phase: pipeline
+    status: complete
+    tags: [credits, tavily, apollo, hunter, observability, stats, singleton]
+
   # --- How-To ---
   - id: howto-run-pipeline
     path: docs/pipeline/how-to/run-pipeline.md
@@ -247,6 +261,13 @@ nodes:
     phase: pipeline
     status: complete
     tags: [install, setup, cli, lgf, init, open-source]
+
+  - id: howto-deploy-docs
+    path: docs/pipeline/how-to/deploy-docs.md
+    type: how-to
+    phase: pipeline
+    status: complete
+    tags: [docs, mkdocs, github-pages, contributing]
 
   # --- Tutorials ---
   - id: tutorial-first-run

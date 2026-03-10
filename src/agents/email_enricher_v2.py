@@ -38,6 +38,7 @@ import httpx
 from src.config import settings
 from src.schemas.lead import Lead
 from src.agents.email_utils import extract_domain, try_hunter
+from src.pipeline.stats import get_stats
 
 logger = logging.getLogger(__name__)
 
@@ -204,6 +205,8 @@ async def _bulk_match_by_id(
             email = None
 
         if email:
+            # Count credit only when bulk_match returned an email — 0 credits on no-match
+            get_stats().apollo_credits += 1
             logger.info(
                 "Apollo v2 bulk_match: revealed email for %s %s → %s",
                 person.get("first_name"), person.get("last_name"), email,

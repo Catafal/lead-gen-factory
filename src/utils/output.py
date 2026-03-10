@@ -19,6 +19,7 @@ from rich.table import Table
 from rich.text import Text
 
 from src.schemas.lead import Lead
+from src.pipeline.stats import RunStats
 
 # Console that writes to stderr — keeps stdout clean for machine-readable output
 console = Console(stderr=True)
@@ -178,3 +179,30 @@ def print_banner(mode: str, model: str) -> None:
 
     content = Text.assemble(logo, "\n", meta)
     console.print(Panel(content, border_style="green", padding=(0, 2)))
+
+
+def display_run_stats(stats: RunStats) -> None:
+    """Print a one-line API usage summary after the pipeline completes.
+
+    Gives users visibility into credit consumption so they can track against
+    their free-tier limits (Tavily: 1000/month, Apollo: 50/month, Hunter: 25/month).
+
+    Only shown when at least one API was actually called — skipped on dry-runs
+    where no real searches or enrichment happen.
+
+    Args:
+        stats: Accumulated counters from the current pipeline run.
+    """
+    # Nothing to show if no API calls were made (e.g. dry-run path)
+    if not (stats.tavily_searches or stats.apollo_credits or stats.hunter_credits):
+        return
+
+    parts = []
+    if stats.tavily_searches:
+        parts.append(f"Tavily [cyan]{stats.tavily_searches}[/cyan] searches")
+    if stats.apollo_credits:
+        parts.append(f"Apollo [cyan]{stats.apollo_credits}[/cyan] credits")
+    if stats.hunter_credits:
+        parts.append(f"Hunter [cyan]{stats.hunter_credits}[/cyan] credits")
+
+    console.print("[dim]API usage — " + " · ".join(parts) + "[/dim]")

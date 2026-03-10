@@ -22,6 +22,7 @@ Add a new ADR whenever a decision changes architecture, constraints, or standard
 | [ADR-015](ADR-015-pipeline-efficiency-pass.md)  | News enrichment scoped to normal companies + shared email utils | Accepted |
 | [ADR-016](ADR-016-parallel-extraction.md)       | Parallel company extraction (Pass 1) + parallel contact discovery (Pass 2) | Accepted |
 | [ADR-017](ADR-017-lgf-cli-packaging.md)         | Package as globally-installable `lgf` CLI with `~/.lgf/` config home       | Accepted |
+| [ADR-018](ADR-018-api-credit-tracking.md)       | Module-level singleton for per-run API credit tracking                      | Accepted |
 
 ## ADR Template
 

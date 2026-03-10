@@ -33,6 +33,7 @@ import httpx
 from src.config import settings
 from src.schemas.lead import Lead
 from src.agents.email_utils import extract_domain, try_hunter
+from src.pipeline.stats import get_stats
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,8 @@ async def _try_apollo(lead: Lead, client: httpx.AsyncClient) -> str | None:
         email = person.get("email")
 
         if email:
+            # Count credit only when Apollo actually matched — 0 credits on no-match
+            get_stats().apollo_credits += 1
             logger.info("Apollo: found email for %s %s (%s)", lead.first, lead.last, lead.business)
         return email or None
 

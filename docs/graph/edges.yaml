@@ -133,3 +133,24 @@ edges:
   - from: howto-install-lgf
     to: reference-cli-commands
     relation: depends-on
+
+  # ADR-018 — API credit tracking singleton
+  - from: adr-018-api-credit-tracking
+    to: explanation-api-cost-tracking
+    relation: adr-for
+
+  - from: adr-018-api-credit-tracking
+    to: explanation-search-strategy
+    relation: elaborates
+
+  - from: explanation-api-cost-tracking
+    to: adr-018-api-credit-tracking
+    relation: depends-on
+
+  - from: explanation-api-cost-tracking
+    to: reference-env-vars
+    relation: depends-on
+
+  - from: explanation-pipeline-overview
+    to: explanation-api-cost-tracking
+    relation: elaborates

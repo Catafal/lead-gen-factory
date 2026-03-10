@@ -33,6 +33,12 @@ theme:
 plugins:
   - search
 
+# Exclude files that exist for repo navigation but conflict with MkDocs' index routing
+exclude_docs: |
+  README.md
+  NAVIGATION_MAP.md
+  graph/
+
 markdown_extensions:
   - admonition
   - pymdownx.details
@@ -60,6 +66,7 @@ nav:
       - Change LLM model: pipeline/how-to/change-llm-model.md
       - Add a search source: pipeline/how-to/add-search-source.md
       - Reset seen companies: pipeline/how-to/reset-seen-companies.md
+      - Deploy the docs site: pipeline/how-to/deploy-docs.md
     - Explanations:
       - Pipeline overview: pipeline/explanation/pipeline-overview.md
       - ICP parsing: pipeline/explanation/icp-parsing.md
@@ -70,6 +77,7 @@ nav:
       - ICP scoring: pipeline/explanation/icp-scoring.md
       - Deduplication: pipeline/explanation/deduplication.md
       - Email enrichment: pipeline/explanation/email-enrichment.md
+      - API cost tracking: pipeline/explanation/api-cost-tracking.md
     - Reference:
       - CLI commands: pipeline/reference/cli-commands.md
       - Environment variables: pipeline/reference/env-vars.md
