@@ -19,7 +19,7 @@ dependencies = [
   "gspread",
   "httpx",
   "openai==1.68.2",
-  "pydantic==2.10.6",
+  "pydantic==2.12.5",
   "pydantic-settings==2.7.1",
   "pandas==2.2.3",
   "thefuzz==0.22.1",
