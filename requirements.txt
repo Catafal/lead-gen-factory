@@ -26,7 +26,7 @@ pydantic-settings==2.7.1
 # Output
 pandas==2.2.3
 thefuzz==0.22.1
-python-Levenshtein==0.27.1
+python-Levenshtein==0.27.3
 
 # Terminal UI
 rich==13.9.4
