@@ -17,7 +17,7 @@ gspread                       # Google Sheets read/write via OAuth 2.0
 httpx
 
 # LLM (OpenAI-compatible, used with OpenRouter)
-openai==1.68.2
+openai==2.28.0
 
 # Data validation
 pydantic==2.10.6
