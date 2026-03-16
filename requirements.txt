@@ -32,7 +32,7 @@ python-Levenshtein==0.27.1
 rich==13.9.4
 
 # Config
-python-dotenv==1.0.1
+python-dotenv==1.2.2
 
 # Dev / Testing
 pytest==8.3.4
